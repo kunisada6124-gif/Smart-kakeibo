@@ -940,66 +940,66 @@
                 storeRules
             }, null, 2);
 
-            const form = new FormData();
-            form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-            form.append('file', new Blob([body], { type: 'application/json' }));
-
-            const createRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${gdriveAccessToken}` },
-                body: form
-            });
-            if (!createRes.ok) throw new Error('ファイル作成に失敗しました');
-            const created = await createRes.json();
-            return { id: created.id, isNew: true };
-        }
-
-        async function syncFromGoogleDrive(isManual) {
-            if (!gdriveAccessToken) {
-                showToast('先に「ログインして同期」を押してください', 2500);
+        // ローカルJSONファイルの新規作成（PCは直接保存、iPhone等は案内モーダル経由でダウンロード）
+        function createNewDataFile() {
+            if (typeof window.showSaveFilePicker === 'function') {
+                executeCreateNewDataFile();
                 return;
             }
-            try {
-                const { id, isNew } = await findOrCreateGdriveFile();
-                gdriveFileId = id;
-
-                if (isNew) {
-                    hasUnsavedChanges = false;
-                    updateFileStatusUI();
-                    showToast(`Googleドライブに「${GDRIVE_FILE_NAME}」を作成しました`);
-                    return;
-                }
-
-                const dlRes = await fetch(`https://www.googleapis.com/drive/v3/files/${gdriveFileId}?alt=media`, {
-                    headers: { Authorization: `Bearer ${gdriveAccessToken}` }
-                });
-                if (!dlRes.ok) throw new Error('ファイル取得に失敗しました');
-                const text = await dlRes.text();
-                applyLoadedJson(text, GDRIVE_FILE_NAME, null);
-                updateFileStatusUI();
-                if (isManual) showToast('Googleドライブから最新データを取得しました');
-            } catch (err) {
-                console.error(err);
-                showToast('Googleドライブとの同期に失敗しました', 3000);
+            const guideModal = document.getElementById('gdriveGuideModal');
+            if (guideModal) {
+                guideModal.classList.remove('hidden');
+                guideModal.classList.add('flex');
+            } else {
+                executeCreateNewDataFile();
             }
         }
 
-        async function uploadToGoogleDrive() {
+        function closeGdriveGuideModal() {
+            const guideModal = document.getElementById('gdriveGuideModal');
+            if (guideModal) {
+                guideModal.classList.add('hidden');
+                guideModal.classList.remove('flex');
+            }
+        }
+
+        async function executeCreateNewDataFile() {
+            closeGdriveGuideModal();
             const payload = JSON.stringify({
                 updatedAt: new Date().toISOString(),
                 expenses,
                 storeRules
             }, null, 2);
 
-            const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${gdriveFileId}?uploadType=media`, {
-                method: 'PATCH',
-                headers: {
-                    Authorization: `Bearer ${gdriveAccessToken}`,
-                    'Content-Type': 'application/json'
-                },
-                body: payload
-            });
-            if (!res.ok) throw new Error('アップロードに失敗しました');
+            if (typeof window.showSaveFilePicker === 'function') {
+                try {
+                    const handle = await window.showSaveFilePicker({
+                        suggestedName: GDRIVE_FILE_NAME,
+                        types: [{
+                            description: 'JSONファイル',
+                            accept: { 'application/json': ['.json'] }
+                        }]
+                    });
+                    const writable = await handle.createWritable();
+                    await writable.write(payload);
+                    await writable.close();
+                    fileHandle = handle;
+                    linkedFileName = handle.name || GDRIVE_FILE_NAME;
+                    hasUnsavedChanges = false;
+                    updateFileStatusUI();
+                    showToast(`「${linkedFileName}」を新規作成しました`);
+                    return;
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                    console.warn('showSaveFilePicker failed, fallback to download:', err);
+                }
+            }
+
+            triggerDownload(payload, GDRIVE_FILE_NAME, 'application/json');
+            linkedFileName = GDRIVE_FILE_NAME;
+            hasUnsavedChanges = false;
+            updateFileStatusUI();
+            showToast(`「${GDRIVE_FILE_NAME}」を作成しました`);
         }
 
         // 既存データファイルとの紐づけ（Googleドライブ / ファイルアプリからJSONを選択して読み込み）
