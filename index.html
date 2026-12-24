@@ -188,7 +188,33 @@
                 <option value="娯楽">娯楽</option>
                 <option value="医療">医療</option>
                 <option value="その他">その他</option>
+                <option value="excluded">非表示（集計除外）</option>
             </select>
+        </div>
+
+        <!-- まとめて編集バー（編集中は削除・編集をメモリ上で反映し、確定時に1回だけJSON更新） -->
+        <div id="bulkEditBar" class="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-slate-100 shadow-xs">
+            <span id="bulkEditStatusText" class="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+                <i class="fa-solid fa-pen-to-square text-slate-400"></i>
+                一括編集モード
+            </span>
+            <div class="flex items-center gap-2">
+                <button type="button" id="btnStartBulkEdit" onclick="startBulkEdit()" class="bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-pen"></i>
+                    編集
+                </button>
+                <button type="button" id="btnAiReview" onclick="openAiReviewModal()" class="hidden bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg shadow-xs transition flex items-center gap-1">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    AIで見直す
+                </button>
+                <button type="button" id="btnCancelBulkEdit" onclick="cancelBulkEdit()" class="hidden bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                    キャンセル
+                </button>
+                <button type="button" id="btnCommitBulkEdit" onclick="commitBulkEdit()" class="hidden bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-xs transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    確定
+                </button>
+            </div>
         </div>
 
         <!-- 支出リスト -->
@@ -364,6 +390,15 @@
                         <div>
                             <span class="text-xs font-bold text-amber-900">支出の見込み（予定）として登録</span>
                             <p class="text-[10px] text-amber-700">請求対象・実績集計からは除外し、グラフに予測線を表示します</p>
+                        </div>
+                    </label>
+                </div>
+                <div id="excludedSettingSection" class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <label class="flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="inputIsExcluded" class="rounded text-slate-700 focus:ring-slate-500">
+                        <div>
+                            <span class="text-xs font-bold text-slate-800">集計から除外（非表示）にする</span>
+                            <p class="text-[10px] text-slate-500">通常一覧・集計・グラフ・請求から除外し、「非表示（集計除外）」フィルターでのみ表示します</p>
                         </div>
                     </label>
                 </div>
@@ -782,6 +817,36 @@
         </div>
     </div>
 
+    <!-- AI見直し提案モーダル（編集モード専用） -->
+    <div id="aiReviewModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl space-y-4 max-h-[88vh] flex flex-col">
+            <div class="flex justify-between items-center shrink-0">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles text-violet-600"></i>
+                    AI見直し提案
+                    <span id="aiReviewMonthBadge" class="text-[10px] font-bold bg-violet-50 text-violet-700 px-2 py-0.5 rounded-full"></span>
+                </h2>
+                <button type="button" onclick="closeAiReviewModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <p class="text-[11px] text-slate-500 shrink-0">
+                変更前 → 変更後を確認し、チェックを入れた提案だけを編集モードへ反映します（保存は「確定」ボタンを押したときに行われます）。
+            </p>
+            <div id="aiReviewContent" class="flex-1 overflow-y-auto space-y-2.5 min-h-[160px] pr-0.5">
+                <!-- JavaScriptで提案カードまたはローディングを描画 -->
+            </div>
+            <div class="flex gap-2 shrink-0 pt-2 border-t border-slate-100">
+                <button type="button" id="btnApplyAiReview" onclick="applyAiReviewSuggestions()" class="flex-1 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-1.5 transition" disabled>
+                    <i class="fa-solid fa-check"></i> 選択した提案を反映
+                </button>
+                <button type="button" onclick="closeAiReviewModal()" class="px-4 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-2.5 rounded-xl text-sm transition">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- 月間支出目標設定モーダル -->
     <div id="goalModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
         <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl space-y-4">
@@ -806,9 +871,12 @@
             <div class="space-y-2 pt-2 border-t border-slate-100">
                 <button type="button" onclick="suggestGoalWithAi()" class="w-full bg-gradient-to-r from-violet-50 to-indigo-50 hover:from-violet-100 hover:to-indigo-100 text-indigo-700 border border-indigo-200 font-bold py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
                     <i class="fa-solid fa-wand-magic-sparkles text-violet-600"></i>
-                    AIにおすすめ目標を提案してもらう
+                    AIに目標を提案・診断してもらう
                 </button>
                 <div id="aiGoalSuggestionBox" class="hidden bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs text-slate-700 leading-relaxed space-y-2">
+                    <div id="aiGoalEvaluationBadgeWrap" class="hidden">
+                        <span id="aiGoalEvaluationBadge" class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full"></span>
+                    </div>
                     <p id="aiGoalSuggestionText" class="whitespace-pre-wrap"></p>
                     <button type="button" id="applySuggestedGoalBtn" onclick="applySuggestedGoal()" class="hidden w-full bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-bold py-1.5 rounded-lg text-[11px] transition">
                         この金額を入力欄にセットする
@@ -854,7 +922,13 @@
         let pendingExpensePayload = null;
         let isDataLoadedFromJson = false;
         let toastTimer = null;
-
+        // まとめて編集モード用状態
+        let isBulkEditMode = false;
+        let bulkEditBackupExpenses = null;
+        let bulkEditBackupStoreRules = null;
+        let bulkEditChangeCount = 0;
+        let bulkEditDeletedIds = new Set();
+        let aiReviewSuggestions = [];
         // ==========================================
         // 共通ヘルパー関数
         // ==========================================
@@ -930,13 +1004,16 @@
             }
         }
 
-        function isDuplicateExpense(date, store, amount) {
+        function isDuplicateExpense(date, store, amount, originalStore = '') {
             const normStore = (store || '').trim().toLowerCase();
-            return expenses.some(e =>
-                e.date === date &&
-                (e.store || '').trim().toLowerCase() === normStore &&
-                e.amount === amount
-            );
+            const normOriginal = (originalStore || '').trim().toLowerCase();
+            return expenses.some(e => {
+                if (e.date !== date || e.amount !== amount) return false;
+                const eStore = (e.store || '').trim().toLowerCase();
+                const eOriginal = (e.originalStore || '').trim().toLowerCase();
+                return (normStore && (eStore === normStore || (eOriginal && eOriginal === normStore))) ||
+                    (normOriginal && (eStore === normOriginal || (eOriginal && eOriginal === normOriginal)));
+            });
         }
 
         function saveStoreRule(store, category, billing) {
@@ -976,16 +1053,183 @@
             return { category: 'その他', billing: 'none', memoSuffix: '' };
         }
 
-        function fileToBase64(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => {
-                    const res = String(reader.result || '');
-                    resolve(res.includes(',') ? res.split(',')[1] : res);
+        // Suicaの「物販」など店名が不明な明細を過去履歴(±50円以内)または初期金額レンジから自動推測
+        function inferSuicaBuppan(store, amount, paymentMethod) {
+            if (paymentMethod !== 'Suica') return null;
+            const norm = (store || '').trim();
+            // 具体的な店名が入っていて「物販」系でない場合は対象外
+            const isGenericBuppan = norm === '' || /^(suica)?物販(利用)?$/i.test(norm) || norm === '明細' || norm === '不明';
+            if (!isGenericBuppan) return null;
+
+            // storeRulesに完全一致するルールがある場合はそちらを優先
+            const key = norm.toLowerCase();
+            if (key && storeRules[key]) return null;
+
+            // 1. 過去のSuica支出履歴から ±50円以内で最も近い金額を検索（新しい履歴を優先）
+            let bestMatch = null;
+            let bestDiff = Infinity;
+            for (const e of expenses) {
+                if (e.type === 'income' || e.isPlanned || e.paymentMethod !== 'Suica') continue;
+                const eStore = (e.store || '').trim();
+                const eIsGeneric = eStore === '' || /^(suica)?物販(利用)?$/i.test(eStore) || eStore === '明細' || eStore === '不明';
+                if (eIsGeneric) continue;
+
+                const diff = Math.abs((e.amount || 0) - amount);
+                if (diff <= 50 && diff < bestDiff) {
+                    bestDiff = diff;
+                    bestMatch = e;
+                }
+            }
+            if (bestMatch) {
+                return {
+                    store: bestMatch.store,
+                    category: bestMatch.category || 'その他',
+                    billing: bestMatch.billing || 'none',
+                    guessReason: '過去履歴(±50円以内)から推測'
                 };
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
+            }
+
+            // 2. 初期の金額レンジによる推測
+            if (amount >= 90 && amount <= 200) {
+                return {
+                    store: '自販機',
+                    category: '食費',
+                    billing: 'none',
+                    guessReason: '金額レンジから推測'
+                };
+            }
+            if (amount >= 400 && amount <= 1000) {
+                return {
+                    store: '社食',
+                    category: '外食',
+                    billing: 'none',
+                    guessReason: '金額レンジから推測'
+                };
+            }
+
+            return null;
+        }
+
+        // カタカナ主体・英数字略称など、パッと見で分かりにくい店名か判定
+        function isUnclearStoreName(store) {
+            const s = (store || '').trim();
+            if (!s) return false;
+            // すでに storeRules に登録済みならスキップ
+            if (storeRules[s.toLowerCase()]) return false;
+            // 全角カタカナ・半角カタカナ・英数字・記号のみで4文字以上（漢字・ひらがなを含まない）
+            const hasKanjiOrHiragana = /[\u3040-\u309F\u4E00-\u9FFF]/.test(s);
+            if (!hasKanjiOrHiragana && s.length >= 4) return true;
+            return false;
+        }
+
+        // 日付文字列(YYYY-MM-DD)から曜日と前後1日の判定用数値を取得
+        function getDateInfo(dateStr) {
+            const m = (dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (!m) return { ms: null, weekday: '' };
+            const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+            return { ms: d.getTime(), weekday: weekdays[d.getDay()] || '' };
+        }
+
+        // エポス等の不明なカタカナ・略称明細を、同日・前後1日の他明細（Suica乗車駅など）をヒントにAIで解読
+        async function resolveUnclearStoresWithAi(targetItems) {
+            const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
+            if (!apiKey || !Array.isArray(targetItems) || targetItems.length === 0) return;
+
+            const targets = targetItems.filter(item =>
+                item &&
+                item.type !== 'income' &&
+                !item.isPlanned &&
+                (item.paymentMethod === 'エポス' || !item.paymentMethod) &&
+                isUnclearStoreName(item.store)
+            );
+            if (targets.length === 0) return;
+
+            // ヒント収集元（既存データ＋今回の取り込み対象）
+            const pool = [...targetItems, ...expenses];
+
+            const itemsPayload = targets.map(t => {
+                const { ms, weekday } = getDateInfo(t.date);
+                const contextItems = [];
+                if (ms !== null) {
+                    const oneDayMs = 24 * 60 * 60 * 1000;
+                    for (const e of pool) {
+                        if (e === t || e.id === t.id) continue;
+                        const eInfo = getDateInfo(e.date);
+                        if (eInfo.ms !== null && Math.abs(eInfo.ms - ms) <= oneDayMs) {
+                            contextItems.push(`${e.date} [${e.paymentMethod || '不明'}] ${e.store}${e.amount ? ` (¥${e.amount})` : ''}`);
+                            if (contextItems.length >= 15) break;
+                        }
+                    }
+                }
+                return {
+                    id: t.id,
+                    date: `${t.date}${weekday ? `(${weekday})` : ''}`,
+                    originalStore: t.store,
+                    amount: t.amount,
+                    nearbyActivities: contextItems
+                };
             });
+
+            const prompt = `以下はクレジットカード（エポス）の明細のうち、カタカナや略称で分かりにくい店舗名の一覧です。
+各明細の「元の明細名」「金額」「日付（曜日）」および「同日・前後1日の他の明細（Suicaの乗車駅・降車駅や他のお店など）」をヒントにして、分かりやすい日本語の店名とカテゴリ、推測理由を返してください。
+
+【対象明細と行動ヒント】
+${JSON.stringify(itemsPayload, null, 2)}
+
+必ず以下のJSON配列のみで返してください：
+- id: 対象明細のid（そのまま返す）
+- displayStore: 分かりやすい日本語の店名（例：「ナンチクカコウハンバイサイジ」→「南畜加工販売（催事）」）
+- category: 食費, 日用品, 外食, 交通費, 光熱費, 娯楽, 医療, その他 のいずれか
+- reason: 推測の短い根拠（例：「同日の移動(関内・桜木町・横浜)と表記から催事購入と推測」）`;
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        systemInstruction: { parts: [{ text: AI_SKILL_RULES }] },
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        id: { type: "STRING" },
+                                        displayStore: { type: "STRING" },
+                                        category: { type: "STRING" },
+                                        reason: { type: "STRING" }
+                                    },
+                                    required: ["id", "displayStore", "category"]
+                                }
+                            }
+                        }
+                    })
+                });
+                if (!response || !response.ok) return;
+                const result = await response.json();
+                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) return;
+                const resolvedList = JSON.parse(rawText);
+                if (!Array.isArray(resolvedList)) return;
+
+                const resolvedMap = new Map(resolvedList.map(r => [r.id, r]));
+                targets.forEach(item => {
+                    const r = resolvedMap.get(item.id);
+                    if (!r || !r.displayStore) return;
+                    const original = item.store;
+                    item.originalStore = item.originalStore || original;
+                    item.store = r.displayStore.trim();
+                    if (r.category) item.category = r.category;
+                    item.isGuessed = true;
+                    item.guessReason = (r.reason || '表記と同日データから推測').trim();
+                });
+            } catch (err) {
+                console.warn('不明な明細名のAI解読をスキップしました:', err);
+            }
         }
 
         async function fetchWithRetry(url, options, retries = 2) {
@@ -1043,6 +1287,182 @@
             event.target.value = '';
         }
 
+        // CSV行をダブルクォート考慮で分割
+        function parseCsvLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (ch === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else {
+                    current += ch;
+                }
+            }
+            result.push(current.trim());
+            return result;
+        }
+
+        // YYYY/M/D や YYYY年M月D日 などを YYYY-MM-DD に正規化
+        function normalizeCsvDate(raw) {
+            const s = (raw || '').trim().replace(/[年月]/g, '/').replace(/日/g, '');
+            const m = s.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+            if (m) {
+                return `${m[1]}-${String(parseInt(m[2], 10)).padStart(2, '0')}-${String(parseInt(m[3], 10)).padStart(2, '0')}`;
+            }
+            return '';
+        }
+
+        // CSVファイルを文字コード自動判定（UTF-8 / Shift-JIS）して読み込み
+        async function readCsvTextAuto(file) {
+            const buffer = await file.arrayBuffer();
+            const utf8Text = new TextDecoder('utf-8').decode(buffer);
+            // 文字化け（置換文字 U+FFFD）が含まれる場合は Shift-JIS で再デコード
+            if (utf8Text.includes('\uFFFD')) {
+                return new TextDecoder('shift-jis').decode(buffer);
+            }
+            return utf8Text.replace(/^\uFEFF/, '');
+        }
+
+        // CSV明細読み込み処理（エポス / Suica / 三菱UFJ / 汎用家計簿CSV対応）
+        async function handleCsvStatementUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            await ensureDataLoadedBeforeRegister();
+
+            const defaultPaymentMethod = document.querySelector('input[name="importSourceType"]:checked')?.value || 'エポス';
+            const excludeSuicaCharge = document.getElementById('chkExcludeSuicaCharge')?.checked ?? true;
+            const skipDuplicates = document.getElementById('chkSkipDuplicates')?.checked ?? true;
+
+            closeStatementImportModal();
+
+            try {
+                const text = await readCsvTextAuto(file);
+                const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+                if (lines.length < 2) {
+                    showToast('CSVに有効な明細行がありませんでした', 3000);
+                    event.target.value = '';
+                    return;
+                }
+
+                const headers = parseCsvLine(lines[0]).map(h => h.replace(/\s+/g, ''));
+                const findCol = (keywords) => headers.findIndex(h => keywords.some(k => h.includes(k)));
+
+                const dateIdx = findCol(['日付', '利用日', '年月日', '決済日', 'Date']);
+                const storeIdx = findCol(['利用店名', '内容', '店名', '摘要', '種別', '利用場所', 'Store']);
+                const amountIdx = findCol(['利用金額', '金額', '出金', '支払金額', 'Amount']);
+                const categoryIdx = findCol(['カテゴリ', '大項目', '費目']);
+                const billingIdx = findCol(['請求種類', '請求区分']);
+                const memoIdx = findCol(['メモ', '備考', 'Memo']);
+
+                if (dateIdx === -1 || storeIdx === -1 || amountIdx === -1) {
+                    showToast('CSVの列（日付・内容・金額）を判別できませんでした', 3500);
+                    event.target.value = '';
+                    return;
+                }
+
+                let addedCount = 0;
+                let skippedCount = 0;
+                const prevExpenses = expenses.slice();
+                const addedItems = [];
+
+                for (let i = 1; i < lines.length; i++) {
+                    const cols = parseCsvLine(lines[i]);
+                    const date = normalizeCsvDate(cols[dateIdx]);
+                    const store = (cols[storeIdx] || '').trim();
+                    const rawAmount = (cols[amountIdx] || '').replace(/[¥,\\s"]/g, '');
+                    const amount = Math.abs(parseInt(rawAmount, 10) || 0);
+
+                    if (!date || amount === 0) continue;
+
+                    if (skipDuplicates && isDuplicateExpense(date, store, amount)) {
+                        skippedCount++;
+                        continue;
+                    }
+
+                    const inferred = inferCategoryAndBilling(store, defaultPaymentMethod, excludeSuicaCharge);
+                    const suicaGuess = inferSuicaBuppan(store, amount, defaultPaymentMethod);
+
+                    const rawBilling = billingIdx !== -1 ? (cols[billingIdx] || '').trim() : '';
+                    let billing = inferred.billing;
+                    if (rawBilling.includes('全額')) billing = 'full';
+                    else if (rawBilling.includes('半額')) billing = 'half';
+
+                    const csvCategory = categoryIdx !== -1 ? (cols[categoryIdx] || '').trim() : '';
+                    const csvMemo = memoIdx !== -1 ? (cols[memoIdx] || '').trim() : '';
+
+                    const finalStore = suicaGuess ? suicaGuess.store : (store || '明細');
+                    const finalCategory = suicaGuess ? suicaGuess.category : (csvCategory || inferred.category);
+                    const finalBilling = suicaGuess ? suicaGuess.billing : billing;
+                    const suicaGuessNote = suicaGuess ? suicaGuess.guessReason : '';
+
+                    const baseItem = {
+                        id: crypto.randomUUID(),
+                        type: 'expense',
+                        date,
+                        store: finalStore,
+                        originalStore: store || finalStore,
+                        location: '',
+                        phone: '',
+                        amount,
+                        category: finalCategory,
+                        paymentMethod: defaultPaymentMethod,
+                        billing: finalBilling,
+                        isGuessed: Boolean(suicaGuess),
+                        guessReason: suicaGuessNote,
+                        items: [],
+                        memo: [inferred.memoSuffix, csvMemo].filter(Boolean).join(' / ')
+                    };
+                    const newItem = applyStoreRule(baseItem);
+                    expenses.unshift(newItem);
+                    addedItems.push(newItem);
+                    addedCount++;
+                }
+
+                if (addedCount > 0) {
+                    // 不明なカタカナ明細を同日・前後1日の行動ヒントからAI解読
+                    await resolveUnclearStoresWithAi(addedItems);
+
+                    const saved = await saveToStorage();
+                    if (!saved) {
+                        expenses = prevExpenses;
+                        event.target.value = '';
+                        return;
+                    }
+                    // 最新データのある月に自動移動
+                    const latestDate = expenses
+                        .map(e => e.date || '')
+                        .filter(d => d.length >= 7)
+                        .sort()
+                        .pop();
+                    if (latestDate) currentMonth = latestDate.slice(0, 7);
+                    updateMonthHeaderUI();
+                    renderExpenses();
+                    switchView('list');
+                }
+
+                showToast(
+                    `CSVから${addedCount}件を取り込みました` +
+                    (skippedCount > 0 ? `（重複${skippedCount}件スキップ）` : ''),
+                    4000
+                );
+            } catch (err) {
+                console.error('CSV読込エラー:', err);
+                showToast('CSVファイルの読み込みに失敗しました', 3500);
+            } finally {
+                event.target.value = '';
+            }
+        }
+
         // エポス・Suica・三菱UFJアプリ画面のスクリーンショット（複数枚・混在可）からAI一括読込
         async function handleStatementScreenshotsUpload(event) {
             const files = Array.from(event.target.files || []);
@@ -1096,6 +1516,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
 - type: 銀行の入金（給与・振込など）なら "income"、それ以外の出金・利用なら "expense"
 - paymentMethod: 画像から判別できるものを "エポス" / "Suica" / "三菱UFJ" から選択（判別できない場合は "${defaultPaymentMethod}"）
 - category: typeが"income"の場合は（給与, 賞与, 副業, 臨時収入, その他）。"expense"の場合は（食費, 日用品, 外食, 交通費, 光熱費, 娯楽, 医療, その他）。
+- items: レシートに品目が記載されている場合は品物名の配列（例: ["牛乳", "食パン"]）。記載がない場合や明細スクショの場合は空配列 []
 - memo: 補足があれば短く（なければ空文字）`;
 
                 const parts = [{ text: prompt }];
@@ -1131,6 +1552,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                                     type: { type: "STRING" },
                                     paymentMethod: { type: "STRING" },
                                     category: { type: "STRING" },
+                                    items: { type: "ARRAY", items: { type: "STRING" } },
                                     memo: { type: "STRING" }
                                 },
                                 required: ["date", "store", "amount", "type", "paymentMethod", "category"]
@@ -1154,6 +1576,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                 let addedCount = 0;
                 let skippedCount = 0;
                 const prevExpenses = expenses.slice();
+                const addedItems = [];
 
                 parsedItems.forEach(item => {
                     const date = item.date || new Date().toISOString().split('T')[0];
@@ -1175,59 +1598,72 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                              (location && e.location && e.location === location))
                         );
                     }
-                    if (!store || store === '明細' || store === '不明') {
-                        if (matchedByLocOrPhone) {
-                            store = matchedByLocOrPhone.store;
-                            isGuessed = true;
-                        } else {
-                            store = store || '明細';
-                        }
-                    }
-
-                    if (skipDuplicates && isDuplicateExpense(date, store, amount)) {
+                    if (skipDuplicates && isDuplicateExpense(date, store, amount, (item.store || '').trim())) {
                         skippedCount++;
                         return;
                     }
 
-                    const guessNote = isGuessed ? '【推測】住所/電話番号から店名を推測' : '';
-                    const locNote = location ? `場所: ${location}` : '';
-                    const phoneNote = phone ? `TEL: ${phone}` : '';
+                    const originalStore = (item.store || '').trim() || store;
+                    const itemList = Array.isArray(item.items) ? item.items.map(x => String(x || '').trim()).filter(Boolean) : [];
+                    const guessReasonText = isGuessed ? '場所・電話番号から推測' : '';
 
                     if (type === 'income') {
-                        expenses.unshift({
+                        const newItem = {
                             id: crypto.randomUUID(),
                             type: 'income',
                             date,
                             store,
+                            originalStore,
                             location,
                             phone,
                             amount,
                             category: item.category || 'その他',
                             paymentMethod: pm,
                             billing: 'none',
-                            memo: [guessNote, locNote, phoneNote, item.memo].filter(Boolean).join(' / ')
-                        });
+                            isGuessed,
+                            guessReason: guessReasonText,
+                            items: itemList,
+                            memo: (item.memo || '').trim()
+                        };
+                        expenses.unshift(newItem);
+                        addedItems.push(newItem);
                     } else {
                         const inferred = inferCategoryAndBilling(store, pm, excludeSuicaCharge);
+                        const suicaGuess = inferSuicaBuppan(store, amount, pm);
+                        const finalStore = suicaGuess ? suicaGuess.store : store;
+                        const finalCategory = suicaGuess ? suicaGuess.category : (item.category || (matchedByLocOrPhone ? matchedByLocOrPhone.category : inferred.category));
+                        const finalBilling = suicaGuess ? suicaGuess.billing : inferred.billing;
+                        const suicaGuessNote = suicaGuess ? suicaGuess.guessReason : '';
+                        const combinedIsGuessed = Boolean(suicaGuess) || isGuessed;
+                        const combinedGuessReason = [suicaGuessNote, guessReasonText].filter(Boolean).join(' / ');
                         const baseItem = {
                             id: crypto.randomUUID(),
                             type: 'expense',
                             date,
-                            store,
+                            store: finalStore,
+                            originalStore,
                             location,
                             phone,
                             amount,
-                            category: item.category || (matchedByLocOrPhone ? matchedByLocOrPhone.category : inferred.category),
+                            category: finalCategory,
                             paymentMethod: pm,
-                            billing: inferred.billing,
-                            memo: [guessNote, locNote, phoneNote, inferred.memoSuffix, item.memo].filter(Boolean).join(' / ')
+                            billing: finalBilling,
+                            isGuessed: combinedIsGuessed,
+                            guessReason: combinedGuessReason,
+                            items: itemList,
+                            memo: [inferred.memoSuffix, item.memo].filter(Boolean).join(' / ')
                         };
-                        expenses.unshift(applyStoreRule(baseItem));
+                        const newItem = applyStoreRule(baseItem);
+                        expenses.unshift(newItem);
+                        addedItems.push(newItem);
                     }
                     addedCount++;
                 });
 
                 if (addedCount > 0) {
+                    // 不明なカタカナ明細を同日・前後1日の行動ヒントからAI解読
+                    await resolveUnclearStoresWithAi(addedItems);
+
                     const saved = await saveToStorage();
                     if (!saved) {
                         expenses = prevExpenses;
@@ -1302,19 +1738,123 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
         }
 
         function getClaimAmount(item) {
-            if (item.type === 'income' || item.isPlanned) return 0;
+            if (item.type === 'income' || item.isPlanned || item.isExcluded) return 0;
             if (item.billing === 'full') return item.amount;
             if (item.billing === 'half') return Math.round(item.amount / 2);
             return 0;
         }
 
+        // ==========================================
+        // まとめて編集モード（編集・削除をまとめて確定）
+        // ==========================================
+        function updateBulkEditUI() {
+            const bar = document.getElementById('bulkEditBar');
+            const statusText = document.getElementById('bulkEditStatusText');
+            const btnStart = document.getElementById('btnStartBulkEdit');
+            const btnAiReview = document.getElementById('btnAiReview');
+            const btnCancel = document.getElementById('btnCancelBulkEdit');
+            const btnCommit = document.getElementById('btnCommitBulkEdit');
+            if (!bar || !statusText || !btnStart || !btnCancel || !btnCommit) return;
+
+            if (isBulkEditMode) {
+                bar.className = 'flex items-center justify-between gap-2 bg-amber-50 rounded-xl px-3 py-2 border border-amber-200 shadow-xs';
+                statusText.innerHTML = `<i class="fa-solid fa-pen-to-square text-amber-600"></i> 編集中（未確定: ${bulkEditChangeCount}件）`;
+                statusText.className = 'text-xs font-bold text-amber-800 flex items-center gap-1.5';
+                btnStart.classList.add('hidden');
+                if (btnAiReview) btnAiReview.classList.remove('hidden');
+                btnCancel.classList.remove('hidden');
+                btnCommit.classList.remove('hidden');
+                btnCommit.innerHTML = `<i class="fa-solid fa-floppy-disk"></i> 確定${bulkEditChangeCount > 0 ? ` (${bulkEditChangeCount})` : ''}`;
+            } else {
+                bar.className = 'flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-slate-100 shadow-xs';
+                statusText.innerHTML = '<i class="fa-solid fa-pen-to-square text-slate-400"></i> まとめて編集（確定時に保存）';
+                statusText.className = 'text-xs font-semibold text-slate-500 flex items-center gap-1.5';
+                btnStart.classList.remove('hidden');
+                if (btnAiReview) btnAiReview.classList.add('hidden');
+                btnCancel.classList.add('hidden');
+                btnCommit.classList.add('hidden');
+            }
+        }
+
+        function startBulkEdit() {
+            if (isBulkEditMode) return;
+            isBulkEditMode = true;
+            bulkEditBackupExpenses = expenses.map(e => ({
+                ...e,
+                items: Array.isArray(e.items) ? [...e.items] : []
+            }));
+            bulkEditBackupStoreRules = JSON.parse(JSON.stringify(storeRules || {}));
+            bulkEditChangeCount = 0;
+            bulkEditDeletedIds = new Set();
+            updateBulkEditUI();
+            renderExpenses();
+            showToast('編集モードに入りました。最後に「確定」で一括保存されます');
+        }
+
+        function cancelBulkEdit() {
+            if (!isBulkEditMode) return;
+            if (bulkEditBackupExpenses) {
+                expenses = bulkEditBackupExpenses;
+            }
+            if (bulkEditBackupStoreRules) {
+                storeRules = bulkEditBackupStoreRules;
+            }
+            isBulkEditMode = false;
+            bulkEditBackupExpenses = null;
+            bulkEditBackupStoreRules = null;
+            bulkEditChangeCount = 0;
+            bulkEditDeletedIds = new Set();
+            updateBulkEditUI();
+            renderExpenses();
+            showToast('編集をキャンセルしました');
+        }
+
+        async function commitBulkEdit() {
+            if (!isBulkEditMode) return;
+            if (bulkEditChangeCount === 0 && bulkEditDeletedIds.size === 0) {
+                isBulkEditMode = false;
+                bulkEditBackupExpenses = null;
+                bulkEditBackupStoreRules = null;
+                bulkEditDeletedIds = new Set();
+                updateBulkEditUI();
+                showToast('変更はありませんでした');
+                return;
+            }
+            const prevExpenses = expenses.slice();
+            if (bulkEditDeletedIds.size > 0) {
+                expenses = expenses.filter(e => !bulkEditDeletedIds.has(e.id));
+            }
+            const saved = await saveToStorage();
+            if (!saved) {
+                // 失敗時は編集モードと変更内容・削除予定を保持して再試行できるようにする
+                expenses = prevExpenses;
+                return;
+            }
+            const count = bulkEditChangeCount;
+            isBulkEditMode = false;
+            bulkEditBackupExpenses = null;
+            bulkEditBackupStoreRules = null;
+            bulkEditChangeCount = 0;
+            bulkEditDeletedIds = new Set();
+            updateBulkEditUI();
+            renderExpenses();
+            showToast(`${count}件の変更をまとめて保存しました`);
+        }
+
         async function updateItemBilling(id, billing) {
             const item = expenses.find(e => e.id === id);
             if (!item) return;
+            if (item.billing === billing) return;
             const prevBilling = item.billing;
             const prevRules = { ...storeRules };
             item.billing = billing;
             saveStoreRule(item.store, item.category, billing);
+            if (isBulkEditMode) {
+                bulkEditChangeCount++;
+                updateBulkEditUI();
+                renderExpenses();
+                return;
+            }
             const saved = await saveToStorage();
             if (!saved) {
                 item.billing = prevBilling;
@@ -1325,6 +1865,22 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
         }
 
         async function deleteExpense(id) {
+            if (isBulkEditMode) {
+                if (bulkEditDeletedIds.has(id)) {
+                    bulkEditDeletedIds.delete(id);
+                    bulkEditChangeCount = Math.max(0, bulkEditChangeCount - 1);
+                    updateBulkEditUI();
+                    renderExpenses();
+                    showToast('削除予定を取り消しました');
+                } else {
+                    bulkEditDeletedIds.add(id);
+                    bulkEditChangeCount++;
+                    updateBulkEditUI();
+                    renderExpenses();
+                    showToast('削除予定にしました（「確定」で削除されます）');
+                }
+                return;
+            }
             const prevExpenses = expenses.slice();
             expenses = expenses.filter(e => e.id !== id);
             const saved = await saveToStorage();
@@ -1338,10 +1894,10 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
 
         function renderExpenses() {
             const monthItems = expenses.filter(e => (e.date || '').startsWith(currentMonth));
-            const allExpenseItems = monthItems.filter(e => e.type !== 'income');
+            const allExpenseItems = monthItems.filter(e => e.type !== 'income' && !e.isExcluded);
             const expenseItems = allExpenseItems.filter(e => !e.isPlanned);
             const plannedItems = allExpenseItems.filter(e => e.isPlanned);
-            const incomeItems = monthItems.filter(e => e.type === 'income');
+            const incomeItems = monthItems.filter(e => e.type === 'income' && !e.isExcluded);
 
             const incomeTotal = incomeItems.reduce((sum, e) => sum + e.amount, 0);
             const total = expenseItems.reduce((sum, e) => sum + e.amount, 0);
@@ -1404,6 +1960,8 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             if (!listEl) return;
 
             const filtered = monthItems.filter(e => {
+                if (currentBillingFilter === 'excluded') return Boolean(e.isExcluded);
+                if (e.isExcluded) return false;
                 if (currentBillingFilter === 'all') return true;
                 if (currentBillingFilter === 'income') return e.type === 'income';
                 return e.type !== 'income' && (e.category || 'その他') === currentBillingFilter;
@@ -1420,14 +1978,40 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             listEl.innerHTML = filtered.map(item => {
                 const isIncome = item.type === 'income';
                 const isPlanned = Boolean(item.isPlanned) && !isIncome;
+                const isExcluded = Boolean(item.isExcluded);
+                const isGuessed = Boolean(item.isGuessed);
+                const isPendingDelete = isBulkEditMode && bulkEditDeletedIds.has(item.id);
                 const claimAmt = getClaimAmount(item);
                 const pmBadge = item.paymentMethod
                     ? `<span class="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-medium">${item.paymentMethod}</span>`
                     : '';
+                const excludedBadge = isExcluded
+                    ? `<span class="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-bold border border-slate-300">集計除外</span>`
+                    : '';
                 const plannedBadge = isPlanned
                     ? `<span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold border border-amber-200">見込み</span>`
                     : '';
-                const billingButtons = (isIncome || isPlanned) ? '' : `
+                const guessedBadge = isGuessed
+                    ? `<span class="text-[10px] bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded font-bold border border-violet-200">推測</span>`
+                    : '';
+                const deleteBadge = isPendingDelete
+                    ? `<span class="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold border border-rose-200">削除予定</span>`
+                    : '';
+                const excludeReasonRowHtml = (isExcluded && item.excludeReason)
+                    ? `<p class="text-[10px] text-slate-500 mt-0.5 truncate">除外理由: ${item.excludeReason}</p>`
+                    : '';
+                const originalStoreNote = (item.originalStore && item.originalStore !== item.store)
+                    ? `元: ${item.originalStore}`
+                    : '';
+                const guessDetail = [item.guessReason, originalStoreNote].filter(Boolean).join(' / ');
+                const guessRowHtml = (isGuessed && guessDetail)
+                    ? `<p class="text-[10px] text-violet-600/80 mt-0.5 truncate">${guessDetail}</p>`
+                    : '';
+                const itemsList = Array.isArray(item.items) ? item.items.filter(Boolean) : [];
+                const itemsRowHtml = itemsList.length > 0
+                    ? `<p class="text-[10px] text-slate-400 mt-0.5 truncate">品目: ${itemsList.join('、')}</p>`
+                    : '';
+                const billingButtons = (isIncome || isPlanned || isExcluded || isPendingDelete) ? '' : `
                     <div class="flex items-center justify-between pt-2 mt-2 border-t border-slate-100 gap-2">
                         <div class="flex gap-1.5">
                             <button type="button" onclick="updateItemBilling('${item.id}', 'none')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${item.billing === 'none' ? 'bg-slate-700 text-white border-slate-700' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}">なし</button>
@@ -1439,9 +2023,25 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                         </span>
                     </div>`;
 
-                const cardClass = isPlanned
-                    ? 'bg-amber-50/40 rounded-2xl p-3.5 shadow-xs border border-dashed border-amber-300'
-                    : 'bg-white rounded-2xl p-3.5 shadow-xs border border-slate-100';
+                const cardClass = isPendingDelete
+                    ? 'bg-rose-50/60 rounded-2xl p-3.5 shadow-xs border border-dashed border-rose-300 opacity-75'
+                    : isExcluded
+                        ? 'bg-white rounded-2xl p-3.5 shadow-sm border border-dashed border-slate-300'
+                        : isPlanned
+                            ? 'bg-amber-50/40 rounded-2xl p-3.5 shadow-xs border border-dashed border-amber-300'
+                            : 'bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100';
+                const actionButtonsHtml = !isBulkEditMode
+                    ? ''
+                    : isPendingDelete
+                        ? `<button type="button" onclick="deleteExpense('${item.id}')" class="text-[10px] font-bold text-rose-600 bg-white border border-rose-200 hover:bg-rose-50 px-2 py-1 rounded-lg transition" aria-label="削除取り消し">
+                               <i class="fa-solid fa-rotate-left mr-0.5"></i>戻す
+                           </button>`
+                        : `<button type="button" onclick="openEditModal('${item.id}')" class="text-slate-400 hover:text-blue-600 p-1" aria-label="編集">
+                               <i class="fa-solid fa-pen text-xs"></i>
+                           </button>
+                           <button type="button" onclick="deleteExpense('${item.id}')" class="text-slate-400 hover:text-rose-600 p-1" aria-label="削除">
+                               <i class="fa-solid fa-trash text-xs"></i>
+                           </button>`;
 
                 return `
                     <article class="${cardClass}">
@@ -1449,24 +2049,25 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center gap-1.5 flex-wrap mb-1">
                                     <span class="text-[10px] font-semibold text-slate-400">${item.date || ''}</span>
+                                    ${deleteBadge}
+                                    ${excludedBadge}
                                     ${plannedBadge}
+                                    ${guessedBadge}
                                     <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${isIncome ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}">${item.category || 'その他'}</span>
                                     ${pmBadge}
                                 </div>
-                                <p class="text-sm font-bold text-slate-800 truncate">${item.store || ''}</p>
+                                <p class="text-sm font-bold truncate ${isPendingDelete ? 'text-rose-700 line-through' : 'text-slate-800'}">${item.store || ''}</p>
+                                ${excludeReasonRowHtml}
+                                ${guessRowHtml}
+                                ${itemsRowHtml}
                                 ${item.memo ? `<p class="text-[10px] text-slate-500 mt-0.5 break-all">${item.memo}</p>` : ''}
                             </div>
                             <div class="text-right shrink-0">
-                                <p class="text-base font-bold ${isIncome ? 'text-emerald-600' : isPlanned ? 'text-amber-800' : 'text-slate-800'}">
+                                <p class="text-base font-bold ${isPendingDelete ? 'text-rose-600 line-through' : isIncome ? 'text-emerald-600' : isPlanned ? 'text-amber-800' : 'text-slate-800'}">
                                     ${isIncome ? '+' : ''}¥${item.amount.toLocaleString()}
                                 </p>
                                 <div class="flex items-center justify-end gap-1 mt-1">
-                                    <button type="button" onclick="openEditModal('${item.id}')" class="text-slate-400 hover:text-blue-600 p-1" aria-label="編集">
-                                        <i class="fa-solid fa-pen text-xs"></i>
-                                    </button>
-                                    <button type="button" onclick="deleteExpense('${item.id}')" class="text-slate-400 hover:text-rose-600 p-1" aria-label="削除">
-                                        <i class="fa-solid fa-trash text-xs"></i>
-                                    </button>
+                                    ${actionButtonsHtml}
                                 </div>
                             </div>
                         </div>
@@ -1677,10 +2278,14 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             const box = document.getElementById('aiGoalSuggestionBox');
             const textEl = document.getElementById('aiGoalSuggestionText');
             const applyBtn = document.getElementById('applySuggestedGoalBtn');
+            const badgeWrap = document.getElementById('aiGoalEvaluationBadgeWrap');
+            const badgeEl = document.getElementById('aiGoalEvaluationBadge');
+            const inputEl = document.getElementById('inputMonthlyGoal');
             if (!box || !textEl || !applyBtn) return;
 
             box.classList.remove('hidden');
             applyBtn.classList.add('hidden');
+            if (badgeWrap) badgeWrap.classList.add('hidden');
             lastSuggestedGoalAmount = 0;
 
             if (expenses.length === 0) {
@@ -1688,16 +2293,25 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                 return;
             }
 
-            textEl.textContent = '過去の収支データからおすすめの目標額を計算中です...';
+            const rawInput = (inputEl?.value || '').trim();
+            const targetGoal = rawInput === '' ? 0 : Math.max(0, Math.floor(Number(rawInput) || 0));
+            const isEvaluating = targetGoal > 0;
+
+            textEl.textContent = isEvaluating
+                ? `入力された目標 ¥${targetGoal.toLocaleString()} を過去実績と照らし合わせて診断中です...`
+                : '過去の収支データからおすすめの目標額を計算中です...';
 
             // 月別の実質自己負担額・収入を集計（直近最大6ヶ月）
             const monthMap = {};
+            let plannedTotalCurrentMonth = 0;
             expenses.forEach(e => {
                 const ym = (e.date || '').slice(0, 7);
                 if (!ym || ym.length !== 7) return;
                 if (!monthMap[ym]) monthMap[ym] = { income: 0, expense: 0, claim: 0, cats: {} };
                 if (e.type === 'income') {
                     monthMap[ym].income += e.amount;
+                } else if (e.isPlanned) {
+                    if (ym === currentMonth) plannedTotalCurrentMonth += e.amount;
                 } else {
                     monthMap[ym].expense += e.amount;
                     monthMap[ym].claim += getClaimAmount(e);
@@ -1714,13 +2328,26 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                 return `・${ym}: 収入¥${d.income.toLocaleString()} / 支出¥${d.expense.toLocaleString()} / 実質自己負担¥${selfBurden.toLocaleString()}${topCats ? ` (上位: ${topCats})` : ''}`;
             }).join('\n');
 
-            const prompt = `以下の家計簿の月別実績をもとに、全月共通の無理のない「月間支出目標（実質自己負担額）」を1つ提案してください。
-現在設定中の目標: ${monthlyGoal > 0 ? `¥${monthlyGoal.toLocaleString()}` : '未設定'}
+            const prompt = isEvaluating
+                ? `以下の家計簿の月別実績をもとに、ユーザーが入力した月間支出目標「¥${targetGoal.toLocaleString()}（実質自己負担額ベース）」が妥当かどうかを診断してください。
+当月（${currentMonth}）の見込み（予定）支出合計: ¥${plannedTotalCurrentMonth.toLocaleString()}
 
-【月別実績】
+【月別実績（確定分）】
 ${summaryLines}
 
 必ず以下のJSON形式のみで返してください：
+- evaluation: "appropriate"（適正）, "strict"（厳しめ・少なすぎ）, "loose"（緩め・多すぎ）のいずれか1つ
+- suggestedAmount: 診断を踏まえた最適な月間目標額（1000円単位の正の整数。入力額で十分妥当なら同じ金額）
+- reason: 過去平均や収入・見込み分との比較、多い/少ない理由、達成に向けたアドバイス（スマホで読みやすい簡潔な日本語、3〜4行程度、Markdown記号なし）`
+                : `以下の家計簿の月別実績をもとに、全月共通の無理のない「月間支出目標（実質自己負担額）」を1つ提案してください。
+現在設定中の目標: ${monthlyGoal > 0 ? `¥${monthlyGoal.toLocaleString()}` : '未設定'}
+当月（${currentMonth}）の見込み（予定）支出合計: ¥${plannedTotalCurrentMonth.toLocaleString()}
+
+【月別実績（確定分）】
+${summaryLines}
+
+必ず以下のJSON形式のみで返してください：
+- evaluation: "appropriate"
 - suggestedAmount: おすすめの月間目標額（1000円単位の正の整数）
 - reason: 根拠・収入バランス・1日あたりの目安・見直しポイント（スマホで読みやすい簡潔な日本語、2〜3行程度、Markdown記号なし）`;
 
@@ -1739,6 +2366,7 @@ ${summaryLines}
                             responseSchema: {
                                 type: "OBJECT",
                                 properties: {
+                                    evaluation: { type: "STRING" },
                                     suggestedAmount: { type: "INTEGER" },
                                     reason: { type: "STRING" }
                                 },
@@ -1756,14 +2384,43 @@ ${summaryLines}
                 const amount = Math.max(0, Math.round((parseInt(parsed.suggestedAmount, 10) || 0) / 1000) * 1000);
 
                 lastSuggestedGoalAmount = amount;
-                textEl.textContent = `おすすめ目標: ¥${amount.toLocaleString()} / 月\n${(parsed.reason || '').trim()}`;
-                if (amount > 0) {
-                    applyBtn.textContent = `¥${amount.toLocaleString()} を入力欄にセットする`;
-                    applyBtn.classList.remove('hidden');
+
+                if (isEvaluating && badgeWrap && badgeEl) {
+                    const evalKey = (parsed.evaluation || 'appropriate').toLowerCase();
+                    if (evalKey === 'strict') {
+                        badgeEl.textContent = '厳しめ（少なすぎ）';
+                        badgeEl.className = 'inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200';
+                    } else if (evalKey === 'loose') {
+                        badgeEl.textContent = '緩め（多すぎ）';
+                        badgeEl.className = 'inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200';
+                    } else {
+                        badgeEl.textContent = '適正';
+                        badgeEl.className = 'inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200';
+                    }
+                    badgeWrap.classList.remove('hidden');
+                }
+
+                if (isEvaluating) {
+                    const headerLine = amount > 0 && amount !== targetGoal
+                        ? `再提案の目安: ¥${amount.toLocaleString()} / 月`
+                        : `入力金額 ¥${targetGoal.toLocaleString()} / 月 の診断結果`;
+                    textEl.textContent = `${headerLine}\n${(parsed.reason || '').trim()}`;
+                    if (amount > 0 && amount !== targetGoal) {
+                        applyBtn.textContent = `¥${amount.toLocaleString()} を入力欄にセットする`;
+                        applyBtn.classList.remove('hidden');
+                    }
+                } else {
+                    textEl.textContent = `おすすめ目標: ¥${amount.toLocaleString()} / 月\n${(parsed.reason || '').trim()}`;
+                    if (amount > 0) {
+                        applyBtn.textContent = `¥${amount.toLocaleString()} を入力欄にセットする`;
+                        applyBtn.classList.remove('hidden');
+                    }
                 }
             } catch (err) {
                 console.error(err);
-                textEl.textContent = '目標の提案に失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。';
+                textEl.textContent = isEvaluating
+                    ? '目標の診断に失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。'
+                    : '目標の提案に失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。';
             }
         }
 
@@ -1824,6 +2481,8 @@ ${summaryLines}
             document.getElementById('inputMemo').value = '';
             const plannedChk = document.getElementById('inputIsPlanned');
             if (plannedChk) plannedChk.checked = false;
+            const excludedChk = document.getElementById('inputIsExcluded');
+            if (excludedChk) excludedChk.checked = false;
             const radio = document.querySelector('input[name="billingType"][value="half"]');
             if (radio) radio.checked = true;
             document.getElementById('addModal').classList.remove('hidden');
@@ -1845,6 +2504,8 @@ ${summaryLines}
             document.getElementById('inputMemo').value = item.memo || '';
             const plannedChk = document.getElementById('inputIsPlanned');
             if (plannedChk) plannedChk.checked = Boolean(item.isPlanned);
+            const excludedChk = document.getElementById('inputIsExcluded');
+            if (excludedChk) excludedChk.checked = Boolean(item.isExcluded);
             const radio = document.querySelector(`input[name="billingType"][value="${item.billing}"]`);
             if (radio) radio.checked = true;
             document.getElementById('addModal').classList.remove('hidden');
@@ -1932,12 +2593,31 @@ ${summaryLines}
             closeAmountWarningModal();
             commitExpensePayload(payload);
         }
-
-        async function commitExpensePayload({ id, type, date, category, store, amount, paymentMethod, billing, memo, isPlanned }) {
+        async function commitExpensePayload({ id, type, date, category, store, amount, paymentMethod, billing, memo, isPlanned, isExcluded }) {
             const prevExpenses = expenses.slice();
             const prevRules = { ...storeRules };
 
-            const record = { id: id || crypto.randomUUID(), type, date, category, store, amount, paymentMethod, billing, memo, isPlanned: Boolean(isPlanned) && type !== 'income' };
+            const existing = id ? expenses.find(e => e.id === id) : null;
+            const record = {
+                id: id || crypto.randomUUID(),
+                type,
+                date,
+                category,
+                store,
+                originalStore: existing?.originalStore || store,
+                location: existing?.location || '',
+                phone: existing?.phone || '',
+                amount,
+                paymentMethod,
+                billing: isExcluded ? 'none' : billing,
+                isGuessed: Boolean(existing?.isGuessed),
+                guessReason: existing?.guessReason || '',
+                items: Array.isArray(existing?.items) ? existing.items : [],
+                isExcluded: Boolean(isExcluded),
+                excludeReason: existing?.excludeReason || '',
+                memo,
+                isPlanned: Boolean(isPlanned) && type !== 'income'
+            };
 
             if (id) {
                 const idx = expenses.findIndex(e => e.id === id);
@@ -1946,8 +2626,18 @@ ${summaryLines}
                 expenses.unshift(record);
             }
 
-            if (type !== 'income' && !record.isPlanned) {
+            if (type !== 'income' && !record.isPlanned && !record.isExcluded) {
                 saveStoreRule(store, category, billing);
+            }
+            if (isBulkEditMode) {
+                bulkEditChangeCount++;
+                updateBulkEditUI();
+                closeAddModal();
+                currentMonth = date.slice(0, 7);
+                updateMonthHeaderUI();
+                renderExpenses();
+                showToast(id ? '更新しました（「確定」で保存）' : '追加しました（「確定」で保存）');
+                return;
             }
             const saved = await saveToStorage();
             if (!saved) {
@@ -1972,10 +2662,11 @@ ${summaryLines}
             const amount = parseInt(document.getElementById('inputAmount').value, 10) || 0;
             const paymentMethod = document.getElementById('inputPaymentMethod').value || '現金';
             const isPlanned = type !== 'income' && Boolean(document.getElementById('inputIsPlanned')?.checked);
-            const billing = (type === 'income' || isPlanned) ? 'none' : (document.querySelector('input[name="billingType"]:checked')?.value || 'none');
+            const isExcluded = Boolean(document.getElementById('inputIsExcluded')?.checked);
+            const billing = (type === 'income' || isPlanned || isExcluded) ? 'none' : (document.querySelector('input[name="billingType"]:checked')?.value || 'none');
             const memo = document.getElementById('inputMemo').value.trim();
 
-            const payload = { id, type, date, category, store, amount, paymentMethod, billing, memo, isPlanned };
+            const payload = { id, type, date, category, store, amount, paymentMethod, billing, memo, isPlanned, isExcluded };
             const warnings = checkUnusualAmount(type, amount, date, category, id);
             if (warnings.length > 0) {
                 openAmountWarningModal(payload, warnings);
@@ -2024,6 +2715,264 @@ ${summaryLines}
             modal.classList.remove('flex');
         }
 
+        // ==========================================
+        // 編集モード：AI見直し機能（提案モーダル）
+        // ==========================================
+        function openAiReviewModal() {
+            if (!isBulkEditMode) {
+                showToast('編集モード中のみ利用できます');
+                return;
+            }
+            const modal = document.getElementById('aiReviewModal');
+            const badge = document.getElementById('aiReviewMonthBadge');
+            if (badge) badge.textContent = formatMonthLabel(currentMonth);
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            runAiReview();
+        }
+
+        function closeAiReviewModal() {
+            const modal = document.getElementById('aiReviewModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function runAiReview() {
+            const contentEl = document.getElementById('aiReviewContent');
+            const applyBtn = document.getElementById('btnApplyAiReview');
+            if (!contentEl) return;
+            if (applyBtn) applyBtn.disabled = true;
+            aiReviewSuggestions = [];
+
+            const monthItems = expenses.filter(e =>
+                (e.date || '').startsWith(currentMonth) &&
+                !bulkEditDeletedIds.has(e.id)
+            );
+
+            if (monthItems.length === 0) {
+                contentEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">${formatMonthLabel(currentMonth)}の見直し対象明細がありません。</p>`;
+                return;
+            }
+
+            contentEl.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-10 gap-3 text-slate-500">
+                    <div class="loader"></div>
+                    <p class="font-semibold text-xs">${formatMonthLabel(currentMonth)}の明細（${monthItems.length}件）をAIが見直しています...</p>
+                </div>`;
+
+            const hasSuicaUsage = monthItems.some(e => e.type !== 'income' && e.paymentMethod === 'Suica');
+            const compactItems = monthItems.map(e => ({
+                id: e.id,
+                date: e.date,
+                type: e.type || 'expense',
+                store: e.store || '',
+                originalStore: e.originalStore || '',
+                location: e.location || '',
+                amount: e.amount,
+                category: e.category || 'その他',
+                paymentMethod: e.paymentMethod || '',
+                billing: e.billing || 'none',
+                isExcluded: Boolean(e.isExcluded),
+                items: Array.isArray(e.items) ? e.items : []
+            }));
+
+            const prompt = `以下は${formatMonthLabel(currentMonth)}の家計簿明細データです。
+次の7つの観点で見直し、修正や確認が必要な提案のみをJSON配列で返してください（問題がない明細は含めないでください）。
+※1つの明細に対して複数の問題（例：カテゴリ誤分類と金額異常の両方など）がある場合は、省略せずすべて別々の提案オブジェクトとして配列に含めてください。
+
+【チェック観点】
+1. type="store": カタカナ・略称など分かりにくい店名を日本語の分かりやすい店名へ整形（元の明細名はそのまま維持される前提）。
+2. type="category": 店名（store / originalStore）・金額（amount）・場所（location）・品目（items）を総合的に見て誤分類されているカテゴリを修正（食費, 日用品, 外食, 交通費, 光熱費, 娯楽, 医療, その他 のいずれか）。※電気・ガス会社が食費になっている等、一般的な常識と明らかに矛盾する場合は、storeRules にそう登録されていても誤分類として必ず修正提案する。
+3. type="billing": 過去のstoreRulesや一般的な傾向からズレている請求区分を修正（"none" / "half" / "full"）。
+4. type="exclude": 同月にSuica利用明細が存在する（hasSuicaUsage=${hasSuicaUsage}）場合、エポス等の「Suicaチャージ / モバイルSuica入金」でまだ isExcluded=false の明細を「集計から除外（二重計上防止）」にする提案。newValue は "true" にする。
+5. type="delete": 同日・同額で明らかに重複・二重計上している明細（片方のみ削除予定にする）。
+6. type="split_notice": items（レシート品目）の中に現在のカテゴリと別カテゴリの品物が混ざっている場合（例：食費の中に洗剤・ティッシュ）、確認用として指摘する。
+7. type="amount_notice": 店名・カテゴリに対して金額が不自然に安い／高い（桁間違いの疑い。例：電気代が98円など）明細を、確認用として指摘する。
+
+【学習ルール（storeRules）】
+${JSON.stringify(storeRules || {}, null, 2)}
+
+【対象明細一覧】
+${JSON.stringify(compactItems, null, 2)}
+
+必ず以下のJSON配列のみで返してください：
+- id: 対象明細のid
+- type: "store" | "category" | "billing" | "exclude" | "delete" | "split_notice" | "amount_notice"
+- currentValue: 変更前の値（短い文字列）
+- newValue: 変更後の値（deleteは"削除予定"、excludeは"true"、split_noticeは分割候補の品目・カテゴリ、amount_noticeは確認メッセージ）
+- reason: 提案理由（日本語1行）`;
+
+            try {
+                const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        systemInstruction: { parts: [{ text: AI_SKILL_RULES }] },
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        id: { type: "STRING" },
+                                        type: { type: "STRING" },
+                                        currentValue: { type: "STRING" },
+                                        newValue: { type: "STRING" },
+                                        reason: { type: "STRING" }
+                                    },
+                                    required: ["id", "type", "newValue", "reason"]
+                                }
+                            }
+                        }
+                    })
+                });
+
+                if (!response.ok) throw new Error(`HTTPエラー: ${response.status}`);
+                const result = await response.json();
+                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) throw new Error('AIから有効な応答がありませんでした');
+                const parsed = JSON.parse(rawText);
+                aiReviewSuggestions = Array.isArray(parsed) ? parsed.filter(s => s && s.id && expenses.some(e => e.id === s.id)) : [];
+                renderAiReviewSuggestions();
+            } catch (err) {
+                console.error('AI見直しエラー:', err);
+                contentEl.innerHTML = `<p class="text-xs text-rose-600 text-center py-8">AI見直しに失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。</p>`;
+            }
+        }
+
+        function renderAiReviewSuggestions() {
+            const contentEl = document.getElementById('aiReviewContent');
+            const applyBtn = document.getElementById('btnApplyAiReview');
+            if (!contentEl) return;
+
+            if (aiReviewSuggestions.length === 0) {
+                contentEl.innerHTML = `
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 text-center space-y-1">
+                        <i class="fa-solid fa-circle-check text-emerald-500 text-2xl"></i>
+                        <p class="text-xs font-bold text-emerald-800">見直しが必要な項目は見つかりませんでした</p>
+                        <p class="text-[11px] text-emerald-600">店名・カテゴリ・重複・Suicaチャージともに問題なさそうです。</p>
+                    </div>`;
+                if (applyBtn) applyBtn.disabled = true;
+                return;
+            }
+
+            const typeMeta = {
+                store:         { label: '店名整形',   badge: 'bg-blue-50 text-blue-700 border-blue-200' },
+                category:      { label: 'カテゴリ',   badge: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+                billing:       { label: '請求区分',   badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+                exclude:       { label: '集計除外',   badge: 'bg-slate-200 text-slate-700 border-slate-300' },
+                delete:        { label: '重複削除',   badge: 'bg-rose-50 text-rose-700 border-rose-200' },
+                split_notice:  { label: '分割候補',   badge: 'bg-violet-50 text-violet-700 border-violet-200' },
+                amount_notice: { label: '金額確認',   badge: 'bg-amber-50 text-amber-700 border-amber-300' }
+            };
+
+            const billingText = v => v === 'full' ? '全額請求' : v === 'half' ? '半額請求' : v === 'none' ? '請求しない' : v;
+            let selectableCount = 0;
+
+            contentEl.innerHTML = aiReviewSuggestions.map((s, idx) => {
+                const item = expenses.find(e => e.id === s.id);
+                if (!item) return '';
+                const meta = typeMeta[s.type] || { label: '提案', badge: 'bg-slate-100 text-slate-600 border-slate-200' };
+                const isNotice = s.type === 'split_notice' || s.type === 'amount_notice';
+                if (!isNotice) selectableCount++;
+
+                const curDisp = s.type === 'billing' ? billingText(s.currentValue || item.billing)
+                    : s.type === 'exclude' ? '集計対象'
+                    : (s.currentValue || '');
+                const newDisp = s.type === 'billing' ? billingText(s.newValue)
+                    : s.type === 'exclude' ? '集計除外（非表示）'
+                    : s.newValue;
+
+                return `
+                    <label class="block rounded-2xl p-3 border ${s.type === 'amount_notice' ? 'bg-amber-50/50 border-amber-200' : isNotice ? 'bg-violet-50/40 border-violet-200' : 'bg-slate-50 border-slate-200 cursor-pointer hover:bg-slate-100/70'} transition">
+                        <div class="flex items-start gap-2.5">
+                            ${isNotice
+                                ? `<i class="fa-solid ${s.type === 'amount_notice' ? 'fa-triangle-exclamation text-amber-500' : 'fa-circle-info text-violet-500'} mt-0.5 shrink-0"></i>`
+                                : `<input type="checkbox" class="ai-review-chk mt-0.5 rounded text-violet-600 focus:ring-violet-500 shrink-0" data-index="${idx}" checked onchange="updateAiReviewApplyButton()">`
+                            }
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${meta.badge}">${meta.label}</span>
+                                    <span class="text-[10px] text-slate-400">${item.date || ''}</span>
+                                    <span class="text-xs font-bold text-slate-800 truncate">${item.store || ''}</span>
+                                    <span class="text-[10px] font-semibold text-slate-500 ml-auto">¥${(item.amount || 0).toLocaleString()}</span>
+                                </div>
+                                <p class="text-[11px] font-semibold text-slate-700">
+                                    ${isNotice
+                                        ? newDisp
+                                        : `${curDisp ? `<span class="text-slate-400 line-through">${curDisp}</span> → ` : ''}<span class="text-violet-700 font-bold">${newDisp}</span>`
+                                    }
+                                </p>
+                                <p class="text-[10px] text-slate-500">${s.reason || ''}</p>
+                            </div>
+                        </div>
+                    </label>`;
+            }).join('');
+
+            updateAiReviewApplyButton();
+        }
+
+        function updateAiReviewApplyButton() {
+            const applyBtn = document.getElementById('btnApplyAiReview');
+            if (!applyBtn) return;
+            const checkedCount = document.querySelectorAll('.ai-review-chk:checked').length;
+            applyBtn.disabled = checkedCount === 0;
+        }
+
+        function applyAiReviewSuggestions() {
+            const checks = Array.from(document.querySelectorAll('.ai-review-chk:checked'));
+            if (checks.length === 0) {
+                showToast('反映する提案を選択してください');
+                return;
+            }
+
+            let appliedCount = 0;
+            checks.forEach(chk => {
+                const idx = Number(chk.dataset.index);
+                const s = aiReviewSuggestions[idx];
+                if (!s) return;
+                const item = expenses.find(e => e.id === s.id);
+                if (!item) return;
+
+                if (s.type === 'store' && s.newValue) {
+                    item.originalStore = item.originalStore || item.store;
+                    item.store = s.newValue.trim();
+                    appliedCount++;
+                } else if (s.type === 'category' && s.newValue) {
+                    item.category = s.newValue.trim();
+                    saveStoreRule(item.store, item.category, item.billing);
+                    appliedCount++;
+                } else if (s.type === 'billing' && ['none', 'half', 'full'].includes(s.newValue)) {
+                    item.billing = s.newValue;
+                    saveStoreRule(item.store, item.category, item.billing);
+                    appliedCount++;
+                } else if (s.type === 'exclude') {
+                    item.isExcluded = true;
+                    item.billing = 'none';
+                    item.excludeReason = s.reason || 'Suicaチャージ二重計上防止';
+                    appliedCount++;
+                } else if (s.type === 'delete') {
+                    if (!bulkEditDeletedIds.has(item.id)) {
+                        bulkEditDeletedIds.add(item.id);
+                        appliedCount++;
+                    }
+                }
+            });
+
+            if (appliedCount > 0) {
+                bulkEditChangeCount += appliedCount;
+                updateBulkEditUI();
+                renderExpenses();
+            }
+            closeAiReviewModal();
+            showToast(`${appliedCount}件のAI提案を編集モードに反映しました（「確定」で保存）`, 3500);
+        }
+
         async function runAiAnalysis() {
             const contentEl = document.getElementById('aiAnalysisContent');
             const monthItems = expenses.filter(e => (e.date || '').startsWith(currentMonth));
@@ -2039,8 +2988,8 @@ ${summaryLines}
                     <p class="font-semibold text-xs">${formatMonthLabel(currentMonth)}の収支・明細をAIが分析しています...</p>
                 </div>`;
 
-            const incomeItems = monthItems.filter(e => e.type === 'income');
-            const expenseItems = monthItems.filter(e => e.type !== 'income');
+            const incomeItems = monthItems.filter(e => e.type === 'income' && !e.isExcluded);
+            const expenseItems = monthItems.filter(e => e.type !== 'income' && !e.isExcluded);
             const incomeTotal = incomeItems.reduce((s, e) => s + e.amount, 0);
             const expenseTotal = expenseItems.reduce((s, e) => s + e.amount, 0);
             const balance = incomeTotal - expenseTotal;
@@ -2652,6 +3601,7 @@ ${topItems || 'なし'}
 
             updateFileStatusUI();
             updateMonthHeaderUI();
+            updateBulkEditUI();
             renderExpenses();
 
             if (savedClientId) {
