@@ -2318,36 +2318,9 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             return 0;
         }
 
-        // ==========================================
-        // まとめて編集モード（編集・削除をまとめて確定）
-        // ==========================================
-        function updateBulkEditUI() {
-            const bar = document.getElementById('bulkEditBar');
-            const statusText = document.getElementById('bulkEditStatusText');
-            const btnStart = document.getElementById('btnStartBulkEdit');
-            const btnAiReview = document.getElementById('btnAiReview');
-            const btnCancel = document.getElementById('btnCancelBulkEdit');
-            const btnCommit = document.getElementById('btnCommitBulkEdit');
-            if (!bar || !statusText || !btnStart || !btnCancel || !btnCommit) return;
-
-            if (isBulkEditMode) {
-                bar.className = 'flex items-center justify-between gap-2 bg-amber-50 rounded-xl px-3 py-2 border border-amber-200 shadow-xs';
-                statusText.innerHTML = `<i class="fa-solid fa-pen-to-square text-amber-600"></i> 編集中（未確定: ${bulkEditChangeCount}件）`;
-                statusText.className = 'text-xs font-bold text-amber-800 flex items-center gap-1.5';
-                btnStart.classList.add('hidden');
-                if (btnAiReview) btnAiReview.classList.remove('hidden');
-                btnCancel.classList.remove('hidden');
-                btnCommit.classList.remove('hidden');
-                btnCommit.innerHTML = `<i class="fa-solid fa-floppy-disk"></i> 確定${bulkEditChangeCount > 0 ? ` (${bulkEditChangeCount})` : ''}`;
-            } else {
-                bar.className = 'flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-slate-100 shadow-xs';
-                statusText.innerHTML = '<i class="fa-solid fa-pen-to-square text-slate-400"></i> まとめて編集（確定時に保存）';
-                statusText.className = 'text-xs font-semibold text-slate-500 flex items-center gap-1.5';
-                btnStart.classList.remove('hidden');
-                if (btnAiReview) btnAiReview.classList.add('hidden');
-                btnCancel.classList.add('hidden');
-                btnCommit.classList.add('hidden');
-            }
+        function normalizeExpenseCategory(cat) {
+            const c = (cat || '').trim();
+            return EXPENSE_CATEGORIES.includes(c) ? c : 'その他';
         }
 
         function startBulkEdit() {
@@ -2502,13 +2475,13 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             const catMap = {};
             const isCategoryFilter = currentBillingFilter !== 'all' && currentBillingFilter !== 'income' && currentBillingFilter !== 'excluded';
             const catSourceExpense = isCategoryFilter
-                ? expenseItems.filter(e => (e.category || 'その他') === currentBillingFilter)
+                ? expenseItems.filter(e => normalizeExpenseCategory(e.category) === currentBillingFilter)
                 : expenseItems;
             const catSourcePlanned = isCategoryFilter
-                ? plannedItems.filter(e => (e.category || 'その他') === currentBillingFilter)
+                ? plannedItems.filter(e => normalizeExpenseCategory(e.category) === currentBillingFilter)
                 : plannedItems;
             catSourceExpense.forEach(e => {
-                const c = e.category || 'その他';
+                const c = normalizeExpenseCategory(e.category);
                 if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
                 const claim = getClaimAmount(e);
                 catMap[c].self += Math.max(0, e.amount - claim);
@@ -2516,7 +2489,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                 catMap[c].count += 1;
             });
             catSourcePlanned.forEach(e => {
-                const c = e.category || 'その他';
+                const c = normalizeExpenseCategory(e.category);
                 if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
                 catMap[c].planned += e.amount;
             });
@@ -2734,7 +2707,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                         if (e.isExcluded) return false;
                         if (currentBillingFilter === 'all') return true;
                         if (currentBillingFilter === 'income') return e.type === 'income';
-                        return e.type !== 'income' && (e.category || 'その他') === currentBillingFilter;
+                        return e.type !== 'income' && normalizeExpenseCategory(e.category) === currentBillingFilter;
                     })
                     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
@@ -3754,7 +3727,7 @@ ${catSummary}
             // 年間カテゴリ別内訳（月次と同じ3色積み上げバー＋凡例仕様）
             const catMap = {};
             actualExpenseItems.forEach(e => {
-                const c = e.category || 'その他';
+                const c = normalizeExpenseCategory(e.category);
                 if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
                 const claim = getClaimAmount(e);
                 catMap[c].self += Math.max(0, e.amount - claim);
@@ -3762,7 +3735,7 @@ ${catSummary}
                 catMap[c].count += 1;
             });
             plannedItems.forEach(e => {
-                const c = e.category || 'その他';
+                const c = normalizeExpenseCategory(e.category);
                 if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
                 catMap[c].planned += e.amount;
             });
