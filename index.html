@@ -67,6 +67,9 @@
                 </button>
             </div>
         </div>
+        <button type="button" onclick="hideAuthGate()" class="fixed bottom-4 right-4 text-[11px] font-semibold text-white/80 hover:text-white bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-full backdrop-blur-xs transition">
+            テスト表示
+        </button>
     </div>
 
     <!-- クライアントID初期設定モーダル（ボタン押下時に未設定の場合のみ表示） -->
@@ -929,8 +932,8 @@
             <button type="button" id="voiceInputBtn"
                 onpointerdown="startVoiceRecording(event)"
                 onpointerup="stopVoiceRecording(event)"
-                onpointerleave="stopVoiceRecording(event)"
                 onpointercancel="stopVoiceRecording(event)"
+                onpointerleave="stopVoiceRecording(event)"
                 class="w-full select-none touch-none bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-700 hover:to-violet-700 text-white rounded-2xl py-4 px-4 shadow-sm transition flex items-center justify-center gap-2.5 font-bold text-sm">
                 <i id="voiceInputIcon" class="fa-solid fa-microphone text-base"></i>
                 <span id="voiceInputLabel">長押しして話す</span>
@@ -1179,8 +1182,8 @@
         let monthlyGoal = 0;
         let currentMonth = new Date().toISOString().slice(0, 7);
         let currentBillingFilter = 'all';
-
-        // Googleドライブ / ローカルJSONファイル連携状態
+        let annualReportYear = parseInt(currentMonth.slice(0, 4), 10);
+        let lastSuggestedGoalAmount = 0;
         let gdriveAccessToken = null;
         let gdriveFileId = null;
         let linkedFileName = '';
@@ -2497,7 +2500,14 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
 
             // カテゴリ別内訳描画（実質自己負担・総支出・見込み）
             const catMap = {};
-            expenseItems.forEach(e => {
+            const isCategoryFilter = currentBillingFilter !== 'all' && currentBillingFilter !== 'income' && currentBillingFilter !== 'excluded';
+            const catSourceExpense = isCategoryFilter
+                ? expenseItems.filter(e => (e.category || 'その他') === currentBillingFilter)
+                : expenseItems;
+            const catSourcePlanned = isCategoryFilter
+                ? plannedItems.filter(e => (e.category || 'その他') === currentBillingFilter)
+                : plannedItems;
+            catSourceExpense.forEach(e => {
                 const c = e.category || 'その他';
                 if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
                 const claim = getClaimAmount(e);
@@ -2505,7 +2515,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                 catMap[c].gross += e.amount;
                 catMap[c].count += 1;
             });
-            plannedItems.forEach(e => {
+            catSourcePlanned.forEach(e => {
                 const c = e.category || 'その他';
                 if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
                 catMap[c].planned += e.amount;
@@ -2515,7 +2525,9 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             const catEl = document.getElementById('categorySummaryList');
             if (catEl) {
                 if (cats.length === 0) {
-                    catEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-2">この月の支出はありません</p>';
+                    catEl.innerHTML = isCategoryFilter
+                        ? `<p class="text-xs text-slate-400 text-center py-2">「${currentBillingFilter}」の支出はありません</p>`
+                        : '<p class="text-xs text-slate-400 text-center py-2">この月の支出はありません</p>';
                 } else {
                     const legendHtml = `
                         <div class="flex items-center justify-end gap-2.5 text-[9px] text-slate-500 pb-1">
@@ -2712,487 +2724,83 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                         ${footerRight}
                     </div>
                 </div>`;
-        }
 
-        function openGoalModal() {
-            const modal = document.getElementById('goalModal');
-            const input = document.getElementById('inputMonthlyGoal');
-            const box = document.getElementById('aiGoalSuggestionBox');
-            if (!modal || !input) return;
-            input.value = monthlyGoal > 0 ? monthlyGoal : '';
-            if (box) box.classList.add('hidden');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function closeGoalModal() {
-            const modal = document.getElementById('goalModal');
-            if (!modal) return;
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        async function saveMonthlyGoal() {
-            const input = document.getElementById('inputMonthlyGoal');
-            const raw = (input?.value || '').trim();
-            const val = raw === '' ? 0 : Math.max(0, Math.floor(Number(raw) || 0));
-            const prevGoal = monthlyGoal;
-            monthlyGoal = val;
-
-            const saved = await saveToStorage();
-            if (!saved) {
-                monthlyGoal = prevGoal;
-                return;
-            }
-            closeGoalModal();
-            renderExpenses();
-            showToast(val > 0 ? `月間目標を ¥${val.toLocaleString()} に設定しました` : '月間目標を解除しました');
-        }
-
-        let lastSuggestedGoalAmount = 0;
-
-        async function suggestGoalWithAi() {
-            const box = document.getElementById('aiGoalSuggestionBox');
-            const textEl = document.getElementById('aiGoalSuggestionText');
-            const applyBtn = document.getElementById('applySuggestedGoalBtn');
-            const badgeWrap = document.getElementById('aiGoalEvaluationBadgeWrap');
-            const badgeEl = document.getElementById('aiGoalEvaluationBadge');
-            const inputEl = document.getElementById('inputMonthlyGoal');
-            if (!box || !textEl || !applyBtn) return;
-
-            box.classList.remove('hidden');
-            applyBtn.classList.add('hidden');
-            if (badgeWrap) badgeWrap.classList.add('hidden');
-            lastSuggestedGoalAmount = 0;
-
-            if (expenses.length === 0) {
-                textEl.textContent = 'まだ明細データがありません。いくつか明細を登録してからお試しください。';
-                return;
-            }
-
-            const rawInput = (inputEl?.value || '').trim();
-            const targetGoal = rawInput === '' ? 0 : Math.max(0, Math.floor(Number(rawInput) || 0));
-            const isEvaluating = targetGoal > 0;
-
-            textEl.textContent = isEvaluating
-                ? `入力された目標 ¥${targetGoal.toLocaleString()} を過去実績と照らし合わせて診断中です...`
-                : '過去の収支データからおすすめの目標額を計算中です...';
-
-            // 月別の実質自己負担額・収入を集計（直近最大6ヶ月）
-            const monthMap = {};
-            let plannedTotalCurrentMonth = 0;
-            expenses.forEach(e => {
-                if (e.isExcluded) return;
-                const ym = (e.date || '').slice(0, 7);
-                if (!ym || ym.length !== 7) return;
-                if (!monthMap[ym]) monthMap[ym] = { income: 0, expense: 0, claim: 0, catsSelf: {} };
-                if (e.type === 'income') {
-                    monthMap[ym].income += e.amount;
-                } else if (e.isPlanned) {
-                    if (ym === currentMonth) plannedTotalCurrentMonth += e.amount;
-                } else {
-                    const claim = getClaimAmount(e);
-                    const selfVal = Math.max(0, e.amount - claim);
-                    monthMap[ym].expense += e.amount;
-                    monthMap[ym].claim += claim;
-                    const c = e.category || 'その他';
-                    monthMap[ym].catsSelf[c] = (monthMap[ym].catsSelf[c] || 0) + selfVal;
-                }
-            });
-
-            const recentMonths = Object.keys(monthMap).sort().slice(-6);
-            const monthCount = Math.max(1, recentMonths.length);
-
-            // 大分類（判断側のみで使用する括り）
-            const CATEGORY_GROUPS = [
-                { name: '食費系', categories: ['食費（自炊）', '外食・カフェ'] },
-                { name: '生活固定費', categories: ['住居・光熱費', '通信・サブスク'] },
-                { name: '日常変動費', categories: ['日用品', '交通費', '医療・美容'] },
-                { name: '自己投資・楽しみ', categories: ['娯楽・趣味', '交際費', '衣服・雑貨'] },
-                { name: 'その他', categories: ['特別費', 'その他'] }
-            ];
-
-            // 期間中のカテゴリ別集計（実質自己負担・発生月数）
-            const catTotalSelf = {};
-            const catActiveMonths = {};
-            let totalSelfAll = 0;
-            let totalIncomeAll = 0;
-            recentMonths.forEach(ym => {
-                const d = monthMap[ym];
-                totalIncomeAll += d.income;
-                Object.entries(d.catsSelf).forEach(([c, v]) => {
-                    if (v <= 0) return;
-                    catTotalSelf[c] = (catTotalSelf[c] || 0) + v;
-                    catActiveMonths[c] = (catActiveMonths[c] || 0) + 1;
-                    totalSelfAll += v;
-                });
-            });
-
-            const summaryLines = recentMonths.map(ym => {
-                const d = monthMap[ym];
-                const selfBurden = Math.max(0, d.expense - d.claim);
-                const topCats = Object.entries(d.catsSelf)
-                    .sort((a, b) => b[1] - a[1])
-                    .slice(0, 3)
-                    .map(([c, v]) => `${c}¥${v.toLocaleString()}`)
-                    .join(', ');
-                return `・${ym}: 収入¥${d.income.toLocaleString()} / 支出¥${d.expense.toLocaleString()} / 実質自己負担¥${selfBurden.toLocaleString()}${topCats ? ` (上位: ${topCats})` : ''}`;
-            }).join('\n');
-
-            const groupLines = CATEGORY_GROUPS.map(g => {
-                const gTotal = g.categories.reduce((s, c) => s + (catTotalSelf[c] || 0), 0);
-                const gAvg = Math.round(gTotal / monthCount);
-                const pct = totalSelfAll > 0 ? Math.round((gTotal / totalSelfAll) * 100) : 0;
-                return `・${g.name}: 月平均実質¥${gAvg.toLocaleString()}（全体の${pct}%）`;
-            }).join('\n');
-
-            const catLines = Object.entries(catTotalSelf)
-                .sort((a, b) => b[1] - a[1])
-                .map(([c, t]) => {
-                    const avg = Math.round(t / monthCount);
-                    const pct = totalSelfAll > 0 ? Math.round((t / totalSelfAll) * 100) : 0;
-                    const active = catActiveMonths[c] || 0;
-                    const note = active <= 2 && monthCount >= 3 ? ' ※一時的支出の可能性' : '';
-                    return `・${c}: 月平均実質¥${avg.toLocaleString()}（全体の${pct}%・${monthCount}ヶ月中${active}ヶ月発生）${note}`;
-                })
-                .join('\n');
-
-            const avgIncomeLine = totalIncomeAll > 0
-                ? `直近${monthCount}ヶ月の月平均収入: ¥${Math.round(totalIncomeAll / monthCount).toLocaleString()}`
-                : '';
-
-            const judgmentRules = `【判断基準】
-・請求分を差し引いた「実質自己負担額」を基準に判断すること。
-・数ヶ月に1〜2回しか発生しない高額支出（衣服・特別費など）は一時的な出費として切り分け、毎月の通常予算（ベースライン）と分けて考えること。
-・過去平均と同じ水準であっても、変動費（外食・カフェ、娯楽・趣味、交際費など）が収入や支出全体に対して大きな割合を占めている場合は、「慢性的な使いすぎ（見直し余地あり）」として目標に織り込むこと。`;
-
-            const prompt = isEvaluating
-                ? `以下の家計簿の月別・カテゴリ別実績をもとに、ユーザーが入力した月間支出目標「¥${targetGoal.toLocaleString()}（実質自己負担額ベース）」が妥当かどうかを診断してください。
-当月（${currentMonth}）の見込み（予定）支出合計: ¥${plannedTotalCurrentMonth.toLocaleString()}
-${avgIncomeLine}
-
-【月別実績（確定分・直近${monthCount}ヶ月）】
-${summaryLines}
-
-【大分類別バランス（月平均・実質負担）】
-${groupLines}
-
-【カテゴリ別実績（月平均・実質負担）】
-${catLines || 'なし'}
-
-${judgmentRules}
-
-必ず以下のJSON形式のみで返してください：
-- evaluation: "appropriate"（適正）, "strict"（厳しめ・少なすぎ）, "loose"（緩め・多すぎ）のいずれか1つ
-- suggestedAmount: 診断を踏まえた最適な月間目標額（1000円単位の正の整数。入力額で十分妥当なら同じ金額）
-- reason: 過去平均や収入・見込み分・大分類バランス・慢性的な高支出/一時的出費を踏まえた診断理由と達成アドバイス（スマホで読みやすい簡潔な日本語、3〜4行程度、Markdown記号なし）`
-                : `以下の家計簿の月別・カテゴリ別実績をもとに、全月共通の無理のない「月間支出目標（実質自己負担額）」を1つ提案してください。
-現在設定中の目標: ${monthlyGoal > 0 ? `¥${monthlyGoal.toLocaleString()}` : '未設定'}
-当月（${currentMonth}）の見込み（予定）支出合計: ¥${plannedTotalCurrentMonth.toLocaleString()}
-${avgIncomeLine}
-
-【月別実績（確定分・直近${monthCount}ヶ月）】
-${summaryLines}
-
-【大分類別バランス（月平均・実質負担）】
-${groupLines}
-
-【カテゴリ別実績（月平均・実質負担）】
-${catLines || 'なし'}
-
-${judgmentRules}
-
-必ず以下のJSON形式のみで返してください：
-- evaluation: "appropriate"
-- suggestedAmount: おすすめの月間目標額（1000円単位の正の整数）
-- reason: 根拠・収入バランス・1日あたりの目安・見直しポイント（スマホで読みやすい簡潔な日本語、2〜3行程度、Markdown記号なし）`;
-
-            try {
-                const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || "";
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-                const response = await fetchWithRetry(apiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        systemInstruction: { parts: [{ text: getSystemInstruction() }] },
-                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                        generationConfig: {
-                            responseMimeType: "application/json",
-                            responseSchema: {
-                                type: "OBJECT",
-                                properties: {
-                                    evaluation: { type: "STRING" },
-                                    suggestedAmount: { type: "INTEGER" },
-                                    reason: { type: "STRING" }
-                                },
-                                required: ["suggestedAmount", "reason"]
-                            }
-                        }
+            // 明細カード一覧（#expenseList）の描画（表示フィルター連動）
+            const listEl = document.getElementById('expenseList');
+            if (listEl) {
+                const filteredItems = monthItems
+                    .filter(e => {
+                        if (currentBillingFilter === 'excluded') return Boolean(e.isExcluded);
+                        if (e.isExcluded) return false;
+                        if (currentBillingFilter === 'all') return true;
+                        if (currentBillingFilter === 'income') return e.type === 'income';
+                        return e.type !== 'income' && (e.category || 'その他') === currentBillingFilter;
                     })
-                });
+                    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-                if (!response.ok) throw new Error(`HTTPエラー: ${response.status}`);
-                const result = await response.json();
-                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!rawText) throw new Error('AIから有効な応答がありませんでした');
-                const parsed = JSON.parse(rawText);
-                const amount = Math.max(0, Math.round((parseInt(parsed.suggestedAmount, 10) || 0) / 1000) * 1000);
-
-                lastSuggestedGoalAmount = amount;
-
-                if (isEvaluating && badgeWrap && badgeEl) {
-                    const evalKey = (parsed.evaluation || 'appropriate').toLowerCase();
-                    if (evalKey === 'strict') {
-                        badgeEl.textContent = '厳しめ（少なすぎ）';
-                        badgeEl.className = 'inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200';
-                    } else if (evalKey === 'loose') {
-                        badgeEl.textContent = '緩め（多すぎ）';
-                        badgeEl.className = 'inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200';
-                    } else {
-                        badgeEl.textContent = '適正';
-                        badgeEl.className = 'inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200';
-                    }
-                    badgeWrap.classList.remove('hidden');
-                }
-
-                if (isEvaluating) {
-                    const headerLine = amount > 0 && amount !== targetGoal
-                        ? `再提案の目安: ¥${amount.toLocaleString()} / 月`
-                        : `入力金額 ¥${targetGoal.toLocaleString()} / 月 の診断結果`;
-                    textEl.textContent = `${headerLine}\n${(parsed.reason || '').trim()}`;
-                    if (amount > 0 && amount !== targetGoal) {
-                        applyBtn.textContent = `¥${amount.toLocaleString()} を入力欄にセットする`;
-                        applyBtn.classList.remove('hidden');
-                    }
-                } else {
-                    textEl.textContent = `おすすめ目標: ¥${amount.toLocaleString()} / 月\n${(parsed.reason || '').trim()}`;
-                    if (amount > 0) {
-                        applyBtn.textContent = `¥${amount.toLocaleString()} を入力欄にセットする`;
-                        applyBtn.classList.remove('hidden');
-                    }
-                }
-            } catch (err) {
-                console.error(err);
-                textEl.textContent = isEvaluating
-                    ? '目標の診断に失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。'
-                    : '目標の提案に失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。';
-            }
-        }
-
-        function applySuggestedGoal() {
-            const input = document.getElementById('inputMonthlyGoal');
-            if (input && lastSuggestedGoalAmount > 0) {
-                input.value = lastSuggestedGoalAmount;
-                showToast(`¥${lastSuggestedGoalAmount.toLocaleString()} を入力欄にセットしました`);
-            }
-        }
-
-        // ==========================================
-        // 年間評価レポートモーダル & AI年間評価
-        // ==========================================
-        let annualReportYear = new Date().getFullYear();
-
-        function openAnnualReportModal() {
-            const [y] = (currentMonth || '').split('-').map(Number);
-            if (y > 2000) annualReportYear = y;
-            const modal = document.getElementById('annualReportModal');
-            const aiBox = document.getElementById('annualAiResultBox');
-            if (aiBox) {
-                aiBox.classList.add('hidden');
-                aiBox.textContent = '';
-            }
-            renderAnnualReport();
-            if (modal) {
-                modal.classList.remove('hidden');
-                modal.classList.add('flex');
-            }
-        }
-
-        function closeAnnualReportModal() {
-            const modal = document.getElementById('annualReportModal');
-            if (modal) {
-                modal.classList.add('hidden');
-                modal.classList.remove('flex');
-            }
-        }
-
-        function changeAnnualYear(delta) {
-            annualReportYear += delta;
-            const aiBox = document.getElementById('annualAiResultBox');
-            if (aiBox) {
-                aiBox.classList.add('hidden');
-                aiBox.textContent = '';
-            }
-            renderAnnualReport();
-        }
-
-        function renderAnnualReport() {
-            const yearStr = String(annualReportYear);
-            const labelEl = document.getElementById('annualYearLabel');
-            if (labelEl) labelEl.textContent = `${yearStr}年`;
-
-            const yearItems = expenses.filter(e => (e.date || '').startsWith(`${yearStr}-`) && !e.isExcluded);
-            const incomeItems = yearItems.filter(e => e.type === 'income');
-            const actualExpenseItems = yearItems.filter(e => e.type !== 'income' && !e.isPlanned);
-
-            const annualIncome = incomeItems.reduce((s, e) => s + e.amount, 0);
-            const annualGross = actualExpenseItems.reduce((s, e) => s + e.amount, 0);
-            const annualClaim = actualExpenseItems.reduce((s, e) => s + getClaimAmount(e), 0);
-            const annualSelf = Math.max(0, annualGross - annualClaim);
-            const annualBalance = annualIncome - annualSelf;
-            const savingsRate = annualIncome > 0 ? Math.round((annualBalance / annualIncome) * 100) : null;
-
-            const incEl = document.getElementById('annualIncomeTotal');
-            const selfEl = document.getElementById('annualSelfTotal');
-            const grossEl = document.getElementById('annualGrossTotal');
-            const balEl = document.getElementById('annualBalanceTotal');
-            const rateEl = document.getElementById('annualSavingsRate');
-            if (incEl) incEl.textContent = `¥${annualIncome.toLocaleString()}`;
-            if (selfEl) selfEl.textContent = `¥${annualSelf.toLocaleString()}`;
-            if (grossEl) grossEl.textContent = `(総支出 ¥${annualGross.toLocaleString()})`;
-            if (balEl) {
-                balEl.textContent = `${annualBalance < 0 ? '-' : ''}¥${Math.abs(annualBalance).toLocaleString()}`;
-                balEl.className = `text-sm font-bold truncate ${annualBalance < 0 ? 'text-rose-600' : 'text-blue-700'}`;
-            }
-            if (rateEl) rateEl.textContent = savingsRate !== null ? `貯蓄率 ${savingsRate}%` : '貯蓄率 -';
-
-            // 月別集計（1〜12月）
-            const monthlySelf = new Array(12).fill(0);
-            const monthlyClaim = new Array(12).fill(0);
-            const monthlyPlanned = new Array(12).fill(0);
-            actualExpenseItems.forEach(e => {
-                const m = parseInt((e.date || '').split('-')[1], 10);
-                if (m >= 1 && m <= 12) {
-                    const claim = getClaimAmount(e);
-                    monthlySelf[m - 1] += Math.max(0, e.amount - claim);
-                    monthlyClaim[m - 1] += claim;
-                }
-            });
-            const plannedExpenseItems = yearItems.filter(e => e.type !== 'income' && e.isPlanned);
-            plannedExpenseItems.forEach(e => {
-                const m = parseInt((e.date || '').split('-')[1], 10);
-                if (m >= 1 && m <= 12) {
-                    monthlyPlanned[m - 1] += e.amount;
-                }
-            });
-            const monthlyTotalWithPlanned = monthlySelf.map((s, i) => s + monthlyClaim[i] + monthlyPlanned[i]);
-            const hasAnnualPlanned = monthlyPlanned.some(v => v > 0);
-            const activeMonths = monthlySelf.filter(v => v > 0).length;
-            const monthlyAvg = activeMonths > 0 ? Math.round(annualSelf / activeMonths) : 0;
-            const avgLabel = document.getElementById('annualMonthlyAvgLabel');
-            if (avgLabel) avgLabel.textContent = activeMonths > 0 ? `月平均 ¥${monthlyAvg.toLocaleString()}（${activeMonths}ヶ月分）` : '実績なし';
-
-            const chartEl = document.getElementById('annualMonthlyChart');
-            if (chartEl) {
-                const rawMax = Math.max(...monthlyTotalWithPlanned, monthlyGoal > 0 ? monthlyGoal : 0, 10000);
-                const maxVal = Math.ceil(rawMax / 10000) * 10000;
-                const W = 320, H = 104, padL = 32, padR = 4, padB = 18, padT = 8;
-                const plotW = W - padL - padR;
-                const barW = 16, gap = (plotW - 12 * barW) / 13;
-                const yOf = v => padT + (H - padT - padB) * (1 - v / maxVal);
-                const fmtY = v => v >= 10000 ? `${(v / 10000).toFixed(v % 10000 === 0 ? 0 : 1)}万` : `${Math.round(v).toLocaleString()}`;
-                const yTicks = [0, maxVal / 2, maxVal];
-                const yGrid = yTicks.map(v => `
-                    <line x1="${padL}" y1="${yOf(v).toFixed(1)}" x2="${W - padR}" y2="${yOf(v).toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>
-                    <text x="${padL - 4}" y="${(yOf(v) + 3).toFixed(1)}" text-anchor="end" font-size="8" fill="#64748b">${fmtY(v)}</text>
-                `).join('');
-                const goalLine = monthlyGoal > 0
-                    ? `<line x1="${padL}" y1="${yOf(monthlyGoal).toFixed(1)}" x2="${W - padR}" y2="${yOf(monthlyGoal).toFixed(1)}" stroke="#f43f5e" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.85"/>`
-                    : '';
-                const baseY = H - padB;
-                const bars = monthlyTotalWithPlanned.map((total, i) => {
-                    const x = padL + gap + i * (barW + gap);
-                    if (total === 0) {
-                        return `
-                            <rect x="${x.toFixed(1)}" y="${(baseY - 2).toFixed(1)}" width="${barW}" height="2" rx="1" fill="#e2e8f0"/>
-                            <text x="${(x + barW / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="8" fill="#64748b">${i + 1}</text>
-                        `;
-                    }
-                    const s = monthlySelf[i];
-                    const c = monthlyClaim[i];
-                    const p = monthlyPlanned[i];
-                    const isOver = monthlyGoal > 0 && s > monthlyGoal;
-                    const selfColor = isOver ? '#f43f5e' : '#3b82f6';
-
-                    const hSelf = Math.max(0, baseY - yOf(s));
-                    const ySelf = baseY - hSelf;
-                    const hClaim = Math.max(0, yOf(s) - yOf(s + c));
-                    const yClaim = ySelf - hClaim;
-                    const hPlanned = Math.max(0, yOf(s + c) - yOf(s + c + p));
-                    const yPlanned = yClaim - hPlanned;
-
-                    return `
-                        ${s > 0 ? `<rect x="${x.toFixed(1)}" y="${ySelf.toFixed(1)}" width="${barW}" height="${hSelf.toFixed(1)}" fill="${selfColor}"/>` : ''}
-                        ${c > 0 ? `<rect x="${x.toFixed(1)}" y="${yClaim.toFixed(1)}" width="${barW}" height="${hClaim.toFixed(1)}" fill="#cbd5e1"/>` : ''}
-                        ${p > 0 ? `<rect x="${x.toFixed(1)}" y="${yPlanned.toFixed(1)}" width="${barW}" height="${hPlanned.toFixed(1)}" fill="#fbbf24"/>` : ''}
-                        <text x="${(x + barW / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="8" fill="#64748b">${i + 1}</text>
-                    `;
-                }).join('');
-                const legend = `<div class="flex items-center justify-end gap-2.5 text-[9px] text-slate-500 pt-1 flex-wrap">
-                    <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-blue-500"></span>実質負担</span>
-                    <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-slate-300"></span>請求分</span>
-                    ${hasAnnualPlanned ? '<span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-amber-400"></span>見込み</span>' : ''}
-                    ${monthlyGoal > 0 ? `<span class="flex items-center gap-1"><span class="inline-block w-3 border-t border-dashed border-rose-500"></span>目標 ¥${monthlyGoal.toLocaleString()}</span>` : ''}
-                </div>`;
-                chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto overflow-visible">${yGrid}${goalLine}${bars}</svg>${legend}`;
-            }
-
-            // 年間カテゴリ別内訳
-            const annualPlanned = plannedExpenseItems.reduce((s, e) => s + e.amount, 0);
-            const annualTotalWithPlanned = annualGross + annualPlanned;
-            const catMap = {};
-            actualExpenseItems.forEach(e => {
-                const c = e.category || 'その他';
-                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
-                catMap[c].self += Math.max(0, e.amount - getClaimAmount(e));
-                catMap[c].gross += e.amount;
-                catMap[c].count += 1;
-            });
-            plannedExpenseItems.forEach(e => {
-                const c = e.category || 'その他';
-                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
-                catMap[c].planned += e.amount;
-            });
-            const catListEl = document.getElementById('annualCategoryList');
-            if (catListEl) {
-                const entries = Object.entries(catMap).sort((a, b) => (b[1].self + b[1].planned) - (a[1].self + a[1].planned));
-                if (entries.length === 0) {
-                    catListEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">${yearStr}年の確定支出データはありません</p>`;
-                } else {
-                    const legendHtml = `
-                        <div class="flex items-center justify-end gap-2.5 text-[9px] text-slate-500 pb-1">
-                            <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-blue-500"></span>実質負担</span>
-                            <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-slate-300"></span>請求分</span>
-                            ${annualPlanned > 0 ? '<span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-amber-400"></span>見込み</span>' : ''}
+                if (filteredItems.length === 0) {
+                    const emptyMsg = currentBillingFilter === 'all'
+                        ? `${formatMonthLabel(currentMonth)}の明細はありません`
+                        : 'この分類に該当する明細はありません';
+                    listEl.innerHTML = `
+                        <div class="bg-white rounded-2xl p-6 text-center border border-slate-100 shadow-xs space-y-1">
+                            <p class="text-xs font-semibold text-slate-500">${emptyMsg}</p>
+                            <p class="text-[11px] text-slate-400">下部の「登録」ボタンから明細を追加できます</p>
                         </div>`;
-                    const rowsHtml = entries.map(([name, d]) => {
-                        const catTotal = d.gross + d.planned;
-                        const sharePct = annualTotalWithPlanned > 0 ? Math.round((catTotal / annualTotalWithPlanned) * 100) : 0;
-                        const claimPart = Math.max(0, d.gross - d.self);
-                        const selfBarW = annualTotalWithPlanned > 0 ? (d.self / annualTotalWithPlanned) * 100 : 0;
-                        const claimBarW = annualTotalWithPlanned > 0 ? (claimPart / annualTotalWithPlanned) * 100 : 0;
-                        const plannedBarW = annualTotalWithPlanned > 0 ? (d.planned / annualTotalWithPlanned) * 100 : 0;
-                        const catMonthlyAvg = activeMonths > 0 ? Math.round(d.self / activeMonths) : 0;
-                        const subParts = [`月平均 ¥${catMonthlyAvg.toLocaleString()}`, `総支出 ¥${d.gross.toLocaleString()}`];
-                        if (d.planned > 0) subParts.push(`<span class="text-amber-600 font-semibold">＋見込み ¥${d.planned.toLocaleString()}</span>`);
+                } else {
+                    listEl.innerHTML = filteredItems.map(item => {
+                        const isIncome = item.type === 'income';
+                        const isPlanned = Boolean(item.isPlanned) && !isIncome;
+                        const isExcluded = Boolean(item.isExcluded);
+                        const isPendingDelete = isBulkEditMode && bulkEditDeletedIds.has(item.id);
+                        const claim = getClaimAmount(item);
+                        const pmBadge = item.paymentMethod
+                            ? `<span class="text-[10px] font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">${item.paymentMethod}</span>`
+                            : '';
+                        const statusBadges = [
+                            isIncome ? '<span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded">収入</span>' : '',
+                            isPlanned ? '<span class="text-[10px] font-bold bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded">見込み</span>' : '',
+                            isExcluded ? '<span class="text-[10px] font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">集計除外</span>' : '',
+                            item.isGuessed ? `<span class="text-[10px] font-bold bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded" title="${item.guessReason || '推測'}">推測</span>` : '',
+                            isPendingDelete ? '<span class="text-[10px] font-bold bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded">削除予定</span>' : ''
+                        ].filter(Boolean).join('');
+
+                        const billingButtons = (!isIncome && !isPlanned && !isExcluded) ? `
+                            <div class="flex items-center gap-1 pt-2 mt-2 border-t border-slate-100">
+                                <button type="button" onclick="updateItemBilling('${item.id}', 'none')" class="flex-1 text-[10px] font-bold py-1 rounded-lg border transition ${item.billing === 'none' ? 'bg-slate-700 text-white border-slate-700' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}">請求なし</button>
+                                <button type="button" onclick="updateItemBilling('${item.id}', 'half')" class="flex-1 text-[10px] font-bold py-1 rounded-lg border transition ${item.billing === 'half' ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-500 border-slate-200 hover:bg-amber-50'}">半額</button>
+                                <button type="button" onclick="updateItemBilling('${item.id}', 'full')" class="flex-1 text-[10px] font-bold py-1 rounded-lg border transition ${item.billing === 'full' ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-slate-500 border-slate-200 hover:bg-rose-50'}">全額</button>
+                            </div>` : '';
+
                         return `
-                            <div>
-                                <div class="flex justify-between items-baseline text-xs mb-0.5">
-                                    <span class="font-semibold text-slate-700">${name} <span class="text-[10px] text-slate-400">${sharePct}% (${d.count}件)</span></span>
-                                    <span class="font-bold text-slate-800">¥${d.self.toLocaleString()}</span>
+                            <article class="bg-white rounded-2xl p-3.5 border ${isPendingDelete ? 'border-rose-300 opacity-60' : 'border-slate-100'} shadow-xs">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0 flex-1 space-y-1">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="text-[11px] font-semibold text-slate-400">${item.date || ''}</span>
+                                            <span class="text-[10px] font-bold bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded">${item.category || 'その他'}</span>
+                                            ${pmBadge}
+                                            ${statusBadges}
+                                        </div>
+                                        <p class="text-sm font-bold text-slate-800 truncate">${item.store || '不明'}</p>
+                                        ${item.memo ? `<p class="text-[11px] text-slate-500 truncate">${item.memo}</p>` : ''}
+                                    </div>
+                                    <div class="text-right shrink-0 space-y-1">
+                                        <p class="text-base font-bold ${isIncome ? 'text-emerald-600' : 'text-slate-800'}">${isIncome ? '+' : ''}¥${(item.amount || 0).toLocaleString()}</p>
+                                        ${claim > 0 ? `<p class="text-[10px] font-semibold text-rose-500">請求 ¥${claim.toLocaleString()}</p>` : ''}
+                                        <div class="flex items-center justify-end gap-1 pt-0.5">
+                                            <button type="button" onclick="openEditModal('${item.id}')" class="text-slate-400 hover:text-blue-600 p-1 transition" aria-label="編集">
+                                                <i class="fa-solid fa-pen text-xs"></i>
+                                            </button>
+                                            <button type="button" onclick="deleteExpense('${item.id}')" class="${isPendingDelete ? 'text-rose-600' : 'text-slate-400 hover:text-rose-600'} p-1 transition" aria-label="削除">
+                                                <i class="fa-solid ${isPendingDelete ? 'fa-rotate-left' : 'fa-trash'} text-xs"></i>
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden flex mb-0.5">
-                                    <div class="bg-blue-500 h-2" style="width:${selfBarW}%"></div>
-                                    <div class="bg-slate-300 h-2" style="width:${claimBarW}%"></div>
-                                    <div class="bg-amber-400 h-2" style="width:${plannedBarW}%"></div>
-                                </div>
-                                <div class="flex justify-end items-center text-[10px] text-slate-400 gap-1.5">
-                                    ${subParts.join(' ')}
-                                </div>
-                            </div>`;
+                                ${billingButtons}
+                            </article>`;
                     }).join('');
-                    catListEl.innerHTML = legendHtml + rowsHtml;
                 }
             }
         }
@@ -3745,40 +3353,492 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             document.getElementById('summaryModal').classList.remove('flex');
         }
 
-        // ==========================================
-        // 長押し音声入力モーダル（Web Speech API + Gemini構造化 → 手動追加モーダルへ反映）
-        // ==========================================
-        let speechRecognition = null;
-        let isVoiceRecording = false;
-        let voiceTranscriptBuffer = '';
+        function copyReport() {
+            const ta = document.getElementById('reportText');
+            if (!ta) return;
+            ta.select();
+            ta.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('請求レポートをコピーしました');
+            } catch (err) {
+                console.error(err);
+                showToast('コピーに失敗しました');
+            }
+        }
 
-        function openVoiceInputModal() {
-            ensureDataLoadedBeforeRegister();
-            resetVoiceButtonUI();
-            const ta = document.getElementById('voiceTranscriptInput');
-            if (ta) ta.value = '';
-            voiceTranscriptBuffer = '';
-            const modal = document.getElementById('voiceInputModal');
+        function triggerDownload(content, filename, mimeType = 'application/json') {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function openExportModal() {
+            const payload = JSON.stringify({
+                updatedAt: new Date().toISOString(),
+                expenses,
+                storeRules,
+                monthlyGoal
+            }, null, 2);
+            const dateSuffix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            triggerDownload(payload, `smart_kakeibo_backup_${dateSuffix}.json`, 'application/json');
+            showToast('家計簿データをダウンロードしました');
+        }
+
+        // ==========================================
+        // 月間支出目標設定モーダル関連
+        // ==========================================
+        function openGoalModal() {
+            const modal = document.getElementById('goalModal');
+            const input = document.getElementById('inputMonthlyGoal');
+            const box = document.getElementById('aiGoalSuggestionBox');
+            const applyBtn = document.getElementById('applySuggestedGoalBtn');
+            const badgeWrap = document.getElementById('aiGoalEvaluationBadgeWrap');
+            if (input) input.value = monthlyGoal > 0 ? String(monthlyGoal) : '';
+            if (box) box.classList.add('hidden');
+            if (applyBtn) applyBtn.classList.add('hidden');
+            if (badgeWrap) badgeWrap.classList.add('hidden');
+            lastSuggestedGoalAmount = 0;
             if (modal) {
                 modal.classList.remove('hidden');
                 modal.classList.add('flex');
             }
         }
 
-        function closeVoiceInputModal() {
-            if (isVoiceRecording && speechRecognition) {
-                try { speechRecognition.stop(); } catch (_) {}
-            }
-            resetVoiceButtonUI();
-            const modal = document.getElementById('voiceInputModal');
+        function closeGoalModal() {
+            const modal = document.getElementById('goalModal');
             if (modal) {
                 modal.classList.add('hidden');
                 modal.classList.remove('flex');
             }
         }
 
+        async function saveMonthlyGoal() {
+            const input = document.getElementById('inputMonthlyGoal');
+            const raw = parseInt((input?.value || '0').trim(), 10);
+            const prevGoal = monthlyGoal;
+            monthlyGoal = Number.isFinite(raw) && raw > 0 ? raw : 0;
+
+            const saved = await saveToStorage();
+            if (!saved) {
+                monthlyGoal = prevGoal;
+                return;
+            }
+            closeGoalModal();
+            renderExpenses();
+            showToast(monthlyGoal > 0 ? `目標を ¥${monthlyGoal.toLocaleString()} に設定しました` : '目標を解除しました');
+        }
+
+        function applySuggestedGoal() {
+            const input = document.getElementById('inputMonthlyGoal');
+            if (input && lastSuggestedGoalAmount > 0) {
+                input.value = String(lastSuggestedGoalAmount);
+                showToast(`提案金額 ¥${lastSuggestedGoalAmount.toLocaleString()} をセットしました`);
+            }
+        }
+
+        async function suggestGoalWithAi() {
+            const box = document.getElementById('aiGoalSuggestionBox');
+            const textEl = document.getElementById('aiGoalSuggestionText');
+            const applyBtn = document.getElementById('applySuggestedGoalBtn');
+            const badgeWrap = document.getElementById('aiGoalEvaluationBadgeWrap');
+            const badgeEl = document.getElementById('aiGoalEvaluationBadge');
+            if (!box || !textEl) return;
+
+            const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
+            if (!apiKey) {
+                box.classList.remove('hidden');
+                textEl.textContent = '設定画面でGemini APIキーを設定してからお試しください。';
+                return;
+            }
+
+            const now = new Date();
+            const pastMonths = [];
+            for (let i = 1; i <= 6; i++) {
+                const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                pastMonths.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+            }
+
+            const monthStats = pastMonths.map(ym => {
+                const items = expenses.filter(e => (e.date || '').startsWith(ym) && !e.isExcluded && !e.isPlanned);
+                const inc = items.filter(e => e.type === 'income').reduce((s, e) => s + e.amount, 0);
+                const expItems = items.filter(e => e.type !== 'income');
+                const self = expItems.reduce((s, e) => s + Math.max(0, e.amount - getClaimAmount(e)), 0);
+                return { ym, income: inc, selfBurden: self, count: items.length };
+            }).filter(m => m.count > 0);
+
+            if (monthStats.length === 0) {
+                box.classList.remove('hidden');
+                textEl.textContent = '過去6ヶ月分の確定実績データが不足しているため、提案できません。';
+                return;
+            }
+
+            box.classList.remove('hidden');
+            if (applyBtn) applyBtn.classList.add('hidden');
+            if (badgeWrap) badgeWrap.classList.add('hidden');
+            textEl.textContent = '直近6ヶ月の実績から目標を診断しています...';
+
+            const catTotal = {};
+            const catMonthSet = {};
+            const activeYmSet = new Set(monthStats.map(m => m.ym));
+            expenses.forEach(e => {
+                if (e.type === 'income' || e.isExcluded || e.isPlanned) return;
+                const ym = (e.date || '').slice(0, 7);
+                if (!activeYmSet.has(ym)) return;
+                const c = e.category || 'その他';
+                const selfVal = Math.max(0, e.amount - getClaimAmount(e));
+                catTotal[c] = (catTotal[c] || 0) + selfVal;
+                if (!catMonthSet[c]) catMonthSet[c] = new Set();
+                if (selfVal > 0) catMonthSet[c].add(ym);
+            });
+
+            const activeMonthCount = monthStats.length;
+            const totalSelfAll = Object.values(catTotal).reduce((s, v) => s + v, 0);
+            const avgIncome = Math.round(monthStats.reduce((s, m) => s + m.income, 0) / activeMonthCount);
+            const avgSelf = Math.round(totalSelfAll / activeMonthCount);
+
+            const CATEGORY_GROUPS = [
+                { name: '食費系', categories: ['食費（自炊）', '外食・カフェ'] },
+                { name: '生活固定費', categories: ['住居・光熱費', '通信・サブスク'] },
+                { name: '日常変動費', categories: ['日用品', '交通費', '医療・美容'] },
+                { name: '自己投資・楽しみ', categories: ['娯楽・趣味', '交際費', '衣服・雑貨'] },
+                { name: 'その他', categories: ['特別費', 'その他'] }
+            ];
+
+            const groupSummary = CATEGORY_GROUPS.map(g => {
+                const t = g.categories.reduce((s, c) => s + (catTotal[c] || 0), 0);
+                const avg = Math.round(t / activeMonthCount);
+                const pct = totalSelfAll > 0 ? Math.round((t / totalSelfAll) * 100) : 0;
+                return `・${g.name}: 月平均¥${avg.toLocaleString()}（${pct}%）`;
+            }).join('\n');
+
+            const catSummary = Object.entries(catTotal)
+                .sort((a, b) => b[1] - a[1])
+                .map(([c, t]) => {
+                    const avg = Math.round(t / activeMonthCount);
+                    const mCount = catMonthSet[c] ? catMonthSet[c].size : 0;
+                    const pct = totalSelfAll > 0 ? Math.round((t / totalSelfAll) * 100) : 0;
+                    const note = mCount <= 2 ? '一時的出費の可能性あり' : '継続発生';
+                    return `・${c}: 月平均¥${avg.toLocaleString()}（${pct}%・${mCount}/${activeMonthCount}ヶ月発生・${note}）`;
+                }).join('\n');
+
+            const currentGoalVal = parseInt((document.getElementById('inputMonthlyGoal')?.value || '0').trim(), 10) || monthlyGoal || 0;
+
+            const prompt = `あなたは日本の家計ファイナンシャルプランナーです。
+以下の直近${activeMonthCount}ヶ月の確定実績（実質自己負担額ベース）から、無理なく達成できつつ貯蓄にもつながる「月間支出目標金額」を提案・診断してください。
+
+【月別サマリー】
+${monthStats.map(m => `・${m.ym}: 収入¥${m.income.toLocaleString()} / 実質自己負担¥${m.selfBurden.toLocaleString()}`).join('\n')}
+・平均収入: ¥${avgIncome.toLocaleString()} / 平均実質自己負担: ¥${avgSelf.toLocaleString()}
+${currentGoalVal > 0 ? `・現在の目標設定額: ¥${currentGoalVal.toLocaleString()}` : '・現在の目標設定額: 未設定'}
+
+【大分類別バランス】
+${groupSummary}
+
+【カテゴリ別の月平均・発生頻度】
+${catSummary}
+
+【判断ルール】
+・請求分を差し引いた「実質自己負担額」を基準に判断すること。
+・過去6ヶ月で1〜2ヶ月しか発生していない高額支出（衣服・特別費など）は「一時的な出費」としてベースラインから切り分けて目標を提案すること。
+・過去平均と同じ水準であっても、変動費（外食・カフェ、娯楽・趣味、交際費など）が収入や支出全体に対して大きな割合を占めている場合は、「慢性的な使いすぎ（見直し余地あり）」として考慮すること。
+
+必ず以下のJSON形式のみで返してください：
+- suggestedGoal: おすすめの月間支出目標額（1000円単位の正の整数）
+- evaluation: "適正" | "やや緩め" | "やや厳しめ" | "未設定"
+- advice: 根拠と削減ポイント（120〜200文字程度の簡潔な日本語）`;
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        systemInstruction: { parts: [{ text: getSystemInstruction() }] },
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            responseMimeType: 'application/json',
+                            responseSchema: {
+                                type: 'OBJECT',
+                                properties: {
+                                    suggestedGoal: { type: 'INTEGER' },
+                                    evaluation: { type: 'STRING' },
+                                    advice: { type: 'STRING' }
+                                },
+                                required: ['suggestedGoal', 'evaluation', 'advice']
+                            }
+                        }
+                    })
+                });
+
+                if (!response.ok) throw new Error(`HTTPエラー: ${response.status}`);
+                const result = await response.json();
+                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) throw new Error('AIから有効な応答がありませんでした');
+                const parsed = JSON.parse(rawText);
+
+                lastSuggestedGoalAmount = Math.max(0, Math.round(Number(parsed.suggestedGoal) || 0));
+                if (badgeWrap && badgeEl && parsed.evaluation) {
+                    badgeEl.textContent = `現在目標の評価: ${parsed.evaluation}`;
+                    badgeEl.className = 'inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ' + (
+                        parsed.evaluation === '適正' ? 'bg-emerald-100 text-emerald-700'
+                        : parsed.evaluation === 'やや厳しめ' ? 'bg-rose-100 text-rose-700'
+                        : 'bg-amber-100 text-amber-800'
+                    );
+                    badgeWrap.classList.remove('hidden');
+                }
+                textEl.textContent = `おすすめ目標: ¥${lastSuggestedGoalAmount.toLocaleString()}\n${parsed.advice || ''}`;
+                if (applyBtn && lastSuggestedGoalAmount > 0) {
+                    applyBtn.classList.remove('hidden');
+                }
+            } catch (err) {
+                console.error('AI目標提案エラー:', err);
+                textEl.textContent = 'AI目標診断に失敗しました。通信環境やAPIキーをご確認ください。';
+            }
+        }
+
+        // ==========================================
+        // 年間評価レポートモーダル関連
+        // ==========================================
+        function openAnnualReportModal() {
+            annualReportYear = parseInt((currentMonth || new Date().toISOString().slice(0, 4)).slice(0, 4), 10);
+            const aiBox = document.getElementById('annualAiResultBox');
+            if (aiBox) {
+                aiBox.classList.add('hidden');
+                aiBox.textContent = '';
+            }
+            const modal = document.getElementById('annualReportModal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+            renderAnnualReport();
+        }
+
+        function closeAnnualReportModal() {
+            const modal = document.getElementById('annualReportModal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function changeAnnualYear(delta) {
+            annualReportYear += delta;
+            const aiBox = document.getElementById('annualAiResultBox');
+            if (aiBox) {
+                aiBox.classList.add('hidden');
+                aiBox.textContent = '';
+            }
+            renderAnnualReport();
+        }
+
+        function renderAnnualReport() {
+            const yearStr = String(annualReportYear);
+            const yearLabel = document.getElementById('annualYearLabel');
+            if (yearLabel) yearLabel.textContent = `${yearStr}年`;
+
+            const yearItems = expenses.filter(e => (e.date || '').startsWith(`${yearStr}-`) && !e.isExcluded);
+            const actualExpenseItems = yearItems.filter(e => e.type !== 'income' && !e.isPlanned);
+            const plannedItems = yearItems.filter(e => e.type !== 'income' && e.isPlanned);
+            const incomeItems = yearItems.filter(e => e.type === 'income');
+
+            const annualIncome = incomeItems.reduce((s, e) => s + e.amount, 0);
+            const annualGross = actualExpenseItems.reduce((s, e) => s + e.amount, 0);
+            const annualPlanned = plannedItems.reduce((s, e) => s + e.amount, 0);
+            const annualClaim = actualExpenseItems.reduce((s, e) => s + getClaimAmount(e), 0);
+            const annualSelf = Math.max(0, annualGross - annualClaim);
+            const annualBalance = annualIncome - annualSelf;
+            const savingsRate = annualIncome > 0 ? Math.round((annualBalance / annualIncome) * 100) : null;
+
+            const elInc = document.getElementById('annualIncomeTotal');
+            const elSelf = document.getElementById('annualSelfTotal');
+            const elGross = document.getElementById('annualGrossTotal');
+            const elBal = document.getElementById('annualBalanceTotal');
+            const elRate = document.getElementById('annualSavingsRate');
+            if (elInc) elInc.textContent = `¥${annualIncome.toLocaleString()}`;
+            if (elSelf) elSelf.textContent = `¥${annualSelf.toLocaleString()}`;
+            if (elGross) elGross.textContent = `(総支出 ¥${annualGross.toLocaleString()})`;
+            if (elBal) {
+                elBal.textContent = `${annualBalance < 0 ? '-' : ''}¥${Math.abs(annualBalance).toLocaleString()}`;
+                elBal.className = `text-sm font-bold truncate ${annualBalance < 0 ? 'text-rose-600' : 'text-blue-700'}`;
+            }
+            if (elRate) elRate.textContent = savingsRate !== null ? `貯蓄率 ${savingsRate}%` : '貯蓄率 -';
+
+            // 月別集計（3色積み上げ: 実質負担 / 請求分 / 見込み）
+            const monthlySelf = new Array(12).fill(0);
+            const monthlyClaim = new Array(12).fill(0);
+            const monthlyPlanned = new Array(12).fill(0);
+            actualExpenseItems.forEach(e => {
+                const m = parseInt((e.date || '').split('-')[1], 10);
+                if (m >= 1 && m <= 12) {
+                    const claim = getClaimAmount(e);
+                    monthlyClaim[m - 1] += claim;
+                    monthlySelf[m - 1] += Math.max(0, e.amount - claim);
+                }
+            });
+            plannedItems.forEach(e => {
+                const m = parseInt((e.date || '').split('-')[1], 10);
+                if (m >= 1 && m <= 12) monthlyPlanned[m - 1] += e.amount;
+            });
+
+            const activeMonths = monthlySelf.filter(v => v > 0).length;
+            const monthlyAvg = activeMonths > 0 ? Math.round(annualSelf / activeMonths) : 0;
+            const avgLabel = document.getElementById('annualMonthlyAvgLabel');
+            if (avgLabel) avgLabel.textContent = `月平均 ¥${monthlyAvg.toLocaleString()}（${activeMonths}ヶ月分）`;
+
+            // SVG棒グラフ描画（Y軸目盛り・横線・3色積み上げバー・目標ライン）
+            const chartEl = document.getElementById('annualMonthlyChart');
+            if (chartEl) {
+                const monthTotals = monthlySelf.map((s, i) => s + monthlyClaim[i] + monthlyPlanned[i]);
+                const rawMax = Math.max(...monthTotals, monthlyGoal > 0 ? monthlyGoal : 0, 10000);
+                const baseMax = Math.ceil(rawMax / 10000) * 10000;
+                const W = 320, H = 130;
+                const padL = 32, padR = 6, padT = 10, padB = 20;
+                const plotW = W - padL - padR;
+                const plotH = H - padT - padB;
+                const yOf = v => padT + plotH - (Math.min(v, baseMax) / baseMax) * plotH;
+                const fmtY = v => v >= 10000 ? `${(v / 10000).toFixed(v % 10000 === 0 ? 0 : 1)}万` : `${Math.round(v).toLocaleString()}`;
+
+                const gridLines = [0, baseMax / 2, baseMax].map(v => `
+                    <line x1="${padL}" y1="${yOf(v).toFixed(1)}" x2="${W - padR}" y2="${yOf(v).toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>
+                    <text x="${padL - 4}" y="${(yOf(v) + 3).toFixed(1)}" text-anchor="end" font-size="7.5" fill="#64748b">${fmtY(v)}</text>
+                `).join('');
+
+                const slotW = plotW / 12;
+                const barW = Math.max(8, slotW - 6);
+                const barsHtml = monthlySelf.map((selfVal, i) => {
+                    const claimVal = monthlyClaim[i];
+                    const planVal = monthlyPlanned[i];
+                    const x = padL + i * slotW + (slotW - barW) / 2;
+                    const selfTop = yOf(selfVal);
+                    const selfH = Math.max(0, yOf(0) - selfTop);
+                    const claimTop = yOf(selfVal + claimVal);
+                    const claimH = Math.max(0, selfTop - claimTop);
+                    const planTop = yOf(selfVal + claimVal + planVal);
+                    const planH = Math.max(0, claimTop - planTop);
+                    const isOver = monthlyGoal > 0 && selfVal > monthlyGoal;
+                    const selfColor = isOver ? '#f43f5e' : '#3b82f6';
+                    return `
+                        ${selfH > 0 ? `<rect x="${x.toFixed(1)}" y="${selfTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${selfH.toFixed(1)}" fill="${selfColor}" rx="1.5"/>` : ''}
+                        ${claimH > 0 ? `<rect x="${x.toFixed(1)}" y="${claimTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${claimH.toFixed(1)}" fill="#cbd5e1" rx="1"/>` : ''}
+                        ${planH > 0 ? `<rect x="${x.toFixed(1)}" y="${planTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${planH.toFixed(1)}" fill="#fbbf24" rx="1"/>` : ''}
+                        <text x="${(x + barW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="7.5" fill="#64748b">${i + 1}月</text>
+                    `;
+                }).join('');
+
+                const goalLineHtml = monthlyGoal > 0
+                    ? `<line x1="${padL}" y1="${yOf(monthlyGoal).toFixed(1)}" x2="${W - padR}" y2="${yOf(monthlyGoal).toFixed(1)}" stroke="#f43f5e" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.85"/>`
+                    : '';
+
+                chartEl.innerHTML = `
+                    <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto overflow-visible">
+                        ${gridLines}
+                        ${barsHtml}
+                        ${goalLineHtml}
+                    </svg>
+                    <div class="flex items-center justify-end gap-2.5 text-[9px] text-slate-500 pt-1 flex-wrap">
+                        <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-blue-500"></span>実質負担</span>
+                        <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-slate-300"></span>請求分</span>
+                        ${annualPlanned > 0 ? '<span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-amber-400"></span>見込み</span>' : ''}
+                        ${monthlyGoal > 0 ? `<span class="flex items-center gap-1"><span class="inline-block w-3 border-t border-dashed border-rose-500"></span>目標(¥${monthlyGoal.toLocaleString()})</span>` : ''}
+                    </div>`;
+            }
+
+            // 年間カテゴリ別内訳（月次と同じ3色積み上げバー＋凡例仕様）
+            const catMap = {};
+            actualExpenseItems.forEach(e => {
+                const c = e.category || 'その他';
+                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
+                const claim = getClaimAmount(e);
+                catMap[c].self += Math.max(0, e.amount - claim);
+                catMap[c].gross += e.amount;
+                catMap[c].count += 1;
+            });
+            plannedItems.forEach(e => {
+                const c = e.category || 'その他';
+                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
+                catMap[c].planned += e.amount;
+            });
+
+            const cats = Object.entries(catMap).sort((a, b) => (b[1].self + b[1].planned) - (a[1].self + a[1].planned));
+            const allTotalWithPlanned = annualGross + annualPlanned;
+            const catEl = document.getElementById('annualCategoryList');
+            if (catEl) {
+                if (cats.length === 0) {
+                    catEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">${yearStr}年の支出データはありません</p>`;
+                } else {
+                    const legendHtml = `
+                        <div class="flex items-center justify-end gap-2.5 text-[9px] text-slate-500 pb-1">
+                            <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-blue-500"></span>実質負担</span>
+                            <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-slate-300"></span>請求分</span>
+                            ${annualPlanned > 0 ? '<span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-amber-400"></span>見込み</span>' : ''}
+                        </div>`;
+                    const rowsHtml = cats.map(([name, d]) => {
+                        const catTotal = d.gross + d.planned;
+                        const sharePct = allTotalWithPlanned > 0 ? Math.round((catTotal / allTotalWithPlanned) * 100) : 0;
+                        const claimPart = Math.max(0, d.gross - d.self);
+                        const selfBarW = allTotalWithPlanned > 0 ? (d.self / allTotalWithPlanned) * 100 : 0;
+                        const claimBarW = allTotalWithPlanned > 0 ? (claimPart / allTotalWithPlanned) * 100 : 0;
+                        const plannedBarW = allTotalWithPlanned > 0 ? (d.planned / allTotalWithPlanned) * 100 : 0;
+                        const subParts = [`総支出 ¥${d.gross.toLocaleString()}`];
+                        if (activeMonths > 0) subParts.push(`月平均 ¥${Math.round(d.self / activeMonths).toLocaleString()}`);
+                        if (d.planned > 0) subParts.push(`<span class="text-amber-600 font-semibold">＋見込み ¥${d.planned.toLocaleString()}</span>`);
+                        return `
+                            <div>
+                                <div class="flex justify-between items-baseline text-xs mb-0.5">
+                                    <span class="font-semibold text-slate-700">${name} <span class="text-[10px] text-slate-400">${sharePct}% (${d.count}件)</span></span>
+                                    <span class="font-bold text-slate-800">¥${d.self.toLocaleString()}</span>
+                                </div>
+                                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden flex mb-0.5">
+                                    <div class="bg-blue-500 h-2" style="width:${selfBarW}%"></div>
+                                    <div class="bg-slate-300 h-2" style="width:${claimBarW}%"></div>
+                                    <div class="bg-amber-400 h-2" style="width:${plannedBarW}%"></div>
+                                </div>
+                                <div class="flex justify-end items-center text-[10px] text-slate-400 gap-1.5">
+                                    ${subParts.join(' ')}
+                                </div>
+                            </div>`;
+                    }).join('');
+                    catEl.innerHTML = legendHtml + rowsHtml;
+                }
+            }
+        }
+
+        function resetVoiceButtonUI() {
+            isVoiceRecording = false;
+            const btn = document.getElementById('voiceInputBtn');
+            const label = document.getElementById('voiceInputLabel');
+            if (btn) btn.classList.remove('ring-4', 'ring-fuchsia-300', 'scale-[0.98]');
+            if (label) label.textContent = '長押しして話す';
+        }
+
+        let speechRecognition = null;
+        let isVoiceRecording = false;
+
+        function openVoiceInputModal() {
+            const modal = document.getElementById('voiceInputModal');
+            if (!modal) return;
+            resetVoiceButtonUI();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeVoiceInputModal() {
+            stopVoiceRecording();
+            const modal = document.getElementById('voiceInputModal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
         function clearVoiceTranscript() {
-            voiceTranscriptBuffer = '';
             const ta = document.getElementById('voiceTranscriptInput');
             if (ta) ta.value = '';
         }
@@ -3789,71 +3849,71 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
 
             const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (!SpeechRec) {
-                showToast('お使いのブラウザは音声入力に対応していません', 3500);
+                showToast('このブラウザは音声認識に対応していません。手入力をご利用ください', 3500);
                 return;
             }
 
-            const ta = document.getElementById('voiceTranscriptInput');
-            voiceTranscriptBuffer = ta ? ta.value.trim() : '';
-            const baseText = voiceTranscriptBuffer ? `${voiceTranscriptBuffer} ` : '';
-            isVoiceRecording = true;
-
-            const btn = document.getElementById('voiceInputBtn');
-            const label = document.getElementById('voiceInputLabel');
-            if (btn) btn.classList.add('ring-4', 'ring-fuchsia-300', 'scale-[0.98]');
-            if (label) label.textContent = '聞き取り中... 指を離すと停止';
-
-            speechRecognition = new SpeechRec();
-            speechRecognition.lang = 'ja-JP';
-            speechRecognition.continuous = true;
-            speechRecognition.interimResults = true;
-
-            speechRecognition.onresult = (e) => {
-                let text = '';
-                for (let i = 0; i < e.results.length; i++) {
-                    text += e.results[i][0].transcript;
-                }
-                voiceTranscriptBuffer = (baseText + text).trim();
-                if (ta) ta.value = voiceTranscriptBuffer;
-            };
-
-            speechRecognition.onerror = (e) => {
-                console.warn('音声認識エラー:', e.error);
-            };
-
-            speechRecognition.onend = () => {
-                resetVoiceButtonUI();
-            };
-
             try {
+                speechRecognition = new SpeechRec();
+                speechRecognition.lang = 'ja-JP';
+                speechRecognition.interimResults = true;
+                speechRecognition.continuous = true;
+
+                const ta = document.getElementById('voiceTranscriptInput');
+                const baseText = (ta?.value || '').trim();
+
+                speechRecognition.onresult = (e) => {
+                    let finalText = '';
+                    let interimText = '';
+                    for (let i = 0; i < e.results.length; i++) {
+                        const transcript = e.results[i][0].transcript;
+                        if (e.results[i].isFinal) {
+                            finalText += transcript;
+                        } else {
+                            interimText += transcript;
+                        }
+                    }
+                    if (ta) {
+                        ta.value = [baseText, (finalText + interimText).trim()].filter(Boolean).join(' ');
+                    }
+                };
+
+                speechRecognition.onerror = (e) => {
+                    console.error('音声認識エラー:', e);
+                    if (e.error !== 'aborted' && e.error !== 'no-speech') {
+                        showToast('音声認識に失敗しました。マイクの許可をご確認ください', 3000);
+                    }
+                    resetVoiceButtonUI();
+                };
+
+                speechRecognition.onend = () => {
+                    resetVoiceButtonUI();
+                };
+
+                isVoiceRecording = true;
+                const btn = document.getElementById('voiceInputBtn');
+                const label = document.getElementById('voiceInputLabel');
+                if (btn) btn.classList.add('ring-4', 'ring-fuchsia-300', 'scale-[0.98]');
+                if (label) label.textContent = '話しています...（離すと停止）';
+
                 speechRecognition.start();
             } catch (err) {
-                console.error(err);
+                console.error('音声認識開始エラー:', err);
+                showToast('音声認識を開始できませんでした', 3000);
                 resetVoiceButtonUI();
             }
         }
 
         function stopVoiceRecording(event) {
             if (event) event.preventDefault();
-            if (!isVoiceRecording) return;
-            isVoiceRecording = false;
-            if (speechRecognition) {
+            if (speechRecognition && isVoiceRecording) {
                 try {
                     speechRecognition.stop();
-                } catch (_) {
-                    resetVoiceButtonUI();
+                } catch (err) {
+                    console.error(err);
                 }
-            } else {
-                resetVoiceButtonUI();
             }
-        }
-
-        function resetVoiceButtonUI() {
-            isVoiceRecording = false;
-            const btn = document.getElementById('voiceInputBtn');
-            const label = document.getElementById('voiceInputLabel');
-            if (btn) btn.classList.remove('ring-4', 'ring-fuchsia-300', 'scale-[0.98]');
-            if (label) label.textContent = '長押しして話す';
+            resetVoiceButtonUI();
         }
 
         async function applyVoiceTextToAddModal() {
@@ -4471,10 +4531,12 @@ ${topItems || 'なし'}
             const viewRegister = document.getElementById('view-register');
             const navList = document.getElementById('nav-list');
             const navRegister = document.getElementById('nav-register');
+            const monthSwitcherBar = document.getElementById('monthSwitcherBar');
             const isList = view !== 'register';
 
             if (viewList) viewList.classList.toggle('hidden', !isList);
             if (viewRegister) viewRegister.classList.toggle('hidden', isList);
+            if (monthSwitcherBar) monthSwitcherBar.classList.toggle('hidden', !isList);
 
             if (navList) {
                 navList.className = isList
