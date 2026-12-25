@@ -67,10 +67,6 @@
                 </button>
             </div>
         </div>
-        <!-- テスト・動作確認用：ログインをスキップして明細画面へ遷移 -->
-        <button type="button" onclick="hideAuthGate()" class="fixed bottom-4 right-4 text-[10px] font-medium text-white/60 hover:text-white bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-full backdrop-blur-xs transition">
-            テスト表示
-        </button>
     </div>
 
     <!-- クライアントID初期設定モーダル（ボタン押下時に未設定の場合のみ表示） -->
@@ -119,10 +115,6 @@
                 <button onclick="openSettingsModal()" class="bg-blue-500/80 hover:bg-blue-400 active:bg-blue-700 text-white text-xs font-semibold w-8 h-8 rounded-full shadow transition flex items-center justify-center" aria-label="設定">
                     <i class="fa-solid fa-gear"></i>
                 </button>
-                <button onclick="openExportModal()" class="bg-blue-500/80 hover:bg-blue-400 active:bg-blue-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full shadow transition flex items-center gap-1" aria-label="データ出力">
-                    <i class="fa-solid fa-download"></i>
-                    出力
-                </button>
                 <button onclick="openSummaryModal()" class="bg-blue-500 hover:bg-blue-400 active:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-full shadow transition flex items-center gap-1.5">
                     <i class="fa-solid fa-file-invoice-dollar"></i>
                     請求レポート
@@ -130,6 +122,10 @@
                 <button onclick="openGoalModal()" class="bg-blue-500/80 hover:bg-blue-400 active:bg-blue-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full shadow transition flex items-center gap-1" aria-label="目標設定">
                     <i class="fa-solid fa-bullseye"></i>
                     目標
+                </button>
+                <button onclick="openAnnualReportModal()" class="bg-blue-500/80 hover:bg-blue-400 active:bg-blue-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full shadow transition flex items-center gap-1" aria-label="年間評価">
+                    <i class="fa-solid fa-calendar-check"></i>
+                    年間
                 </button>
             </div>
         </div>
@@ -327,12 +323,6 @@
             <button type="button" onclick="openVoiceInputModal()" class="w-full bg-gradient-to-r from-fuchsia-600 to-violet-600 hover:from-fuchsia-700 hover:to-violet-700 text-white rounded-2xl py-3.5 px-4 shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2.5 font-bold text-sm">
                 <i class="fa-solid fa-microphone text-base"></i>
                 音声で入力する（確認後に手動保存）
-            </button>
-
-            <!-- サンプルデータ投入ボタン（動作確認・AI分析テスト用） -->
-            <button type="button" onclick="loadSampleData()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 rounded-2xl py-2.5 px-4 transition flex items-center justify-center gap-2 font-semibold text-xs">
-                <i class="fa-solid fa-flask text-violet-500"></i>
-                分析テスト用のサンプルデータを投入する
             </button>
         </section>
         </div>
@@ -664,6 +654,17 @@
                     </button>
                 </div>
                 <input type="file" id="importSettingsInput" accept="application/json,.json" class="hidden" onchange="handleImportSettingsConfig(event)">
+            </div>
+
+            <!-- 家計簿データの出力（バックアップ）セクション -->
+            <div class="space-y-2 pt-3 border-t border-slate-100">
+                <label class="block text-xs font-bold text-slate-700">家計簿データの出力</label>
+                <p class="text-[11px] text-slate-500 leading-relaxed">
+                    登録済みの家計簿データを外部ファイルとして出力・バックアップできます。
+                </p>
+                <button type="button" onclick="openExportModal()" class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
+                    <i class="fa-solid fa-download"></i> データを出力する
+                </button>
             </div>
 
             <!-- 学習ルールの確認・削除セクション -->
@@ -1053,6 +1054,74 @@
                     閉じる
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- 年間評価レポートモーダル -->
+    <div id="annualReportModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center shrink-0">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-calendar-check text-indigo-600"></i>
+                    年間評価レポート
+                </h2>
+                <button type="button" onclick="closeAnnualReportModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <!-- 対象年切り替え -->
+            <div class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 border border-slate-100 shrink-0">
+                <button type="button" onclick="changeAnnualYear(-1)" class="w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center text-slate-600 transition" aria-label="前年">
+                    <i class="fa-solid fa-chevron-left text-xs"></i>
+                </button>
+                <span id="annualYearLabel" class="font-bold text-sm text-slate-800">2026年</span>
+                <button type="button" onclick="changeAnnualYear(1)" class="w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center text-slate-600 transition" aria-label="翌年">
+                    <i class="fa-solid fa-chevron-right text-xs"></i>
+                </button>
+            </div>
+            <div id="annualReportBody" class="flex-1 overflow-y-auto space-y-4 pr-0.5">
+                <!-- 年間サマリー -->
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="bg-emerald-50 rounded-xl p-2.5 border border-emerald-100">
+                        <p class="text-[10px] text-emerald-700 font-semibold">年間収入</p>
+                        <p id="annualIncomeTotal" class="text-sm font-bold text-emerald-700 truncate">¥0</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                        <p class="text-[10px] text-slate-500 font-semibold">実質負担</p>
+                        <p id="annualSelfTotal" class="text-sm font-bold text-slate-800 truncate">¥0</p>
+                        <p id="annualGrossTotal" class="text-[9px] text-slate-400 truncate">(総支出 ¥0)</p>
+                    </div>
+                    <div class="bg-blue-50 rounded-xl p-2.5 border border-blue-100">
+                        <p class="text-[10px] text-blue-700 font-semibold">年間収支</p>
+                        <p id="annualBalanceTotal" class="text-sm font-bold text-blue-700 truncate">¥0</p>
+                        <p id="annualSavingsRate" class="text-[9px] text-blue-500 truncate">貯蓄率 -</p>
+                    </div>
+                </div>
+                <!-- 月別推移グラフ -->
+                <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <h3 class="text-[11px] font-bold text-slate-600">月別の実質自己負担推移</h3>
+                        <span id="annualMonthlyAvgLabel" class="text-[10px] text-slate-500">月平均 ¥0</span>
+                    </div>
+                    <div id="annualMonthlyChart"></div>
+                </div>
+                <!-- 年間カテゴリ別内訳 -->
+                <div class="space-y-2">
+                    <h3 class="text-[11px] font-bold text-slate-600">年間カテゴリ別内訳（実質自己負担）</h3>
+                    <div id="annualCategoryList" class="space-y-1.5"></div>
+                </div>
+                <!-- AI年間評価レポート -->
+                <div class="space-y-2 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="runAnnualAiEvaluation()" class="w-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs transition">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        AIで年間を評価する
+                    </button>
+                    <div id="annualAiResultBox" class="hidden bg-slate-50 rounded-xl p-3.5 border border-slate-200 text-xs text-slate-700 leading-relaxed whitespace-pre-wrap"></div>
+                </div>
+            </div>
+            <button type="button" onclick="closeAnnualReportModal()" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition shrink-0">
+                閉じる
+            </button>
         </div>
     </div>
 
@@ -1596,14 +1665,6 @@
                 return {
                     store: '社食',
                     category: '外食・カフェ',
-                    billing: 'none',
-                    guessReason: '金額レンジから推測'
-                };
-            }
-            if (amount >= 400 && amount <= 1000) {
-                return {
-                    store: '社食',
-                    category: '外食',
                     billing: 'none',
                     guessReason: '金額レンジから推測'
                 };
@@ -2631,6 +2692,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                     <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto overflow-visible">
                         ${yLabels}
                         ${xTicks}
+                        ${hasGoal ? `<line x1="${padL}" y1="${yOf(monthlyGoal).toFixed(1)}" x2="${W - padR}" y2="${yOf(monthlyGoal).toFixed(1)}" stroke="#f43f5e" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.8"/>` : ''}
                         ${hasGoal ? `<path d="${targetPath}" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3"/>` : ''}
                         <path d="${grossPath}" fill="none" stroke="#94a3b8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
                         <circle cx="${xOf(maxDrawDay).toFixed(1)}" cy="${yOf(cumulativeGross[maxDrawDay]).toFixed(1)}" r="2.5" fill="#94a3b8" stroke="#fff" stroke-width="1"/>
@@ -2645,6 +2707,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                             <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 rounded bg-slate-400"></span>総支出</span>
                             ${hasPlanned ? '<span class="flex items-center gap-1"><span class="inline-block w-3 border-t border-dashed border-amber-500"></span>見込み込</span>' : ''}
                             ${hasGoal ? '<span class="flex items-center gap-1"><span class="inline-block w-3 border-t border-dashed border-slate-400"></span>目標ペース</span>' : ''}
+                            ${hasGoal ? '<span class="flex items-center gap-1"><span class="inline-block w-3 border-t border-dashed border-rose-500"></span>目標上限</span>' : ''}
                         </div>
                         ${footerRight}
                     </div>
@@ -2719,46 +2782,125 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             const monthMap = {};
             let plannedTotalCurrentMonth = 0;
             expenses.forEach(e => {
+                if (e.isExcluded) return;
                 const ym = (e.date || '').slice(0, 7);
                 if (!ym || ym.length !== 7) return;
-                if (!monthMap[ym]) monthMap[ym] = { income: 0, expense: 0, claim: 0, cats: {} };
+                if (!monthMap[ym]) monthMap[ym] = { income: 0, expense: 0, claim: 0, catsSelf: {} };
                 if (e.type === 'income') {
                     monthMap[ym].income += e.amount;
                 } else if (e.isPlanned) {
                     if (ym === currentMonth) plannedTotalCurrentMonth += e.amount;
                 } else {
+                    const claim = getClaimAmount(e);
+                    const selfVal = Math.max(0, e.amount - claim);
                     monthMap[ym].expense += e.amount;
-                    monthMap[ym].claim += getClaimAmount(e);
+                    monthMap[ym].claim += claim;
                     const c = e.category || 'その他';
-                    monthMap[ym].cats[c] = (monthMap[ym].cats[c] || 0) + e.amount;
+                    monthMap[ym].catsSelf[c] = (monthMap[ym].catsSelf[c] || 0) + selfVal;
                 }
             });
 
             const recentMonths = Object.keys(monthMap).sort().slice(-6);
+            const monthCount = Math.max(1, recentMonths.length);
+
+            // 大分類（判断側のみで使用する括り）
+            const CATEGORY_GROUPS = [
+                { name: '食費系', categories: ['食費（自炊）', '外食・カフェ'] },
+                { name: '生活固定費', categories: ['住居・光熱費', '通信・サブスク'] },
+                { name: '日常変動費', categories: ['日用品', '交通費', '医療・美容'] },
+                { name: '自己投資・楽しみ', categories: ['娯楽・趣味', '交際費', '衣服・雑貨'] },
+                { name: 'その他', categories: ['特別費', 'その他'] }
+            ];
+
+            // 期間中のカテゴリ別集計（実質自己負担・発生月数）
+            const catTotalSelf = {};
+            const catActiveMonths = {};
+            let totalSelfAll = 0;
+            let totalIncomeAll = 0;
+            recentMonths.forEach(ym => {
+                const d = monthMap[ym];
+                totalIncomeAll += d.income;
+                Object.entries(d.catsSelf).forEach(([c, v]) => {
+                    if (v <= 0) return;
+                    catTotalSelf[c] = (catTotalSelf[c] || 0) + v;
+                    catActiveMonths[c] = (catActiveMonths[c] || 0) + 1;
+                    totalSelfAll += v;
+                });
+            });
+
             const summaryLines = recentMonths.map(ym => {
                 const d = monthMap[ym];
                 const selfBurden = Math.max(0, d.expense - d.claim);
-                const topCats = Object.entries(d.cats).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => `${c}¥${v.toLocaleString()}`).join(', ');
+                const topCats = Object.entries(d.catsSelf)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 3)
+                    .map(([c, v]) => `${c}¥${v.toLocaleString()}`)
+                    .join(', ');
                 return `・${ym}: 収入¥${d.income.toLocaleString()} / 支出¥${d.expense.toLocaleString()} / 実質自己負担¥${selfBurden.toLocaleString()}${topCats ? ` (上位: ${topCats})` : ''}`;
             }).join('\n');
 
-            const prompt = isEvaluating
-                ? `以下の家計簿の月別実績をもとに、ユーザーが入力した月間支出目標「¥${targetGoal.toLocaleString()}（実質自己負担額ベース）」が妥当かどうかを診断してください。
-当月（${currentMonth}）の見込み（予定）支出合計: ¥${plannedTotalCurrentMonth.toLocaleString()}
+            const groupLines = CATEGORY_GROUPS.map(g => {
+                const gTotal = g.categories.reduce((s, c) => s + (catTotalSelf[c] || 0), 0);
+                const gAvg = Math.round(gTotal / monthCount);
+                const pct = totalSelfAll > 0 ? Math.round((gTotal / totalSelfAll) * 100) : 0;
+                return `・${g.name}: 月平均実質¥${gAvg.toLocaleString()}（全体の${pct}%）`;
+            }).join('\n');
 
-【月別実績（確定分）】
+            const catLines = Object.entries(catTotalSelf)
+                .sort((a, b) => b[1] - a[1])
+                .map(([c, t]) => {
+                    const avg = Math.round(t / monthCount);
+                    const pct = totalSelfAll > 0 ? Math.round((t / totalSelfAll) * 100) : 0;
+                    const active = catActiveMonths[c] || 0;
+                    const note = active <= 2 && monthCount >= 3 ? ' ※一時的支出の可能性' : '';
+                    return `・${c}: 月平均実質¥${avg.toLocaleString()}（全体の${pct}%・${monthCount}ヶ月中${active}ヶ月発生）${note}`;
+                })
+                .join('\n');
+
+            const avgIncomeLine = totalIncomeAll > 0
+                ? `直近${monthCount}ヶ月の月平均収入: ¥${Math.round(totalIncomeAll / monthCount).toLocaleString()}`
+                : '';
+
+            const judgmentRules = `【判断基準】
+・請求分を差し引いた「実質自己負担額」を基準に判断すること。
+・数ヶ月に1〜2回しか発生しない高額支出（衣服・特別費など）は一時的な出費として切り分け、毎月の通常予算（ベースライン）と分けて考えること。
+・過去平均と同じ水準であっても、変動費（外食・カフェ、娯楽・趣味、交際費など）が収入や支出全体に対して大きな割合を占めている場合は、「慢性的な使いすぎ（見直し余地あり）」として目標に織り込むこと。`;
+
+            const prompt = isEvaluating
+                ? `以下の家計簿の月別・カテゴリ別実績をもとに、ユーザーが入力した月間支出目標「¥${targetGoal.toLocaleString()}（実質自己負担額ベース）」が妥当かどうかを診断してください。
+当月（${currentMonth}）の見込み（予定）支出合計: ¥${plannedTotalCurrentMonth.toLocaleString()}
+${avgIncomeLine}
+
+【月別実績（確定分・直近${monthCount}ヶ月）】
 ${summaryLines}
+
+【大分類別バランス（月平均・実質負担）】
+${groupLines}
+
+【カテゴリ別実績（月平均・実質負担）】
+${catLines || 'なし'}
+
+${judgmentRules}
 
 必ず以下のJSON形式のみで返してください：
 - evaluation: "appropriate"（適正）, "strict"（厳しめ・少なすぎ）, "loose"（緩め・多すぎ）のいずれか1つ
 - suggestedAmount: 診断を踏まえた最適な月間目標額（1000円単位の正の整数。入力額で十分妥当なら同じ金額）
-- reason: 過去平均や収入・見込み分との比較、多い/少ない理由、達成に向けたアドバイス（スマホで読みやすい簡潔な日本語、3〜4行程度、Markdown記号なし）`
-                : `以下の家計簿の月別実績をもとに、全月共通の無理のない「月間支出目標（実質自己負担額）」を1つ提案してください。
+- reason: 過去平均や収入・見込み分・大分類バランス・慢性的な高支出/一時的出費を踏まえた診断理由と達成アドバイス（スマホで読みやすい簡潔な日本語、3〜4行程度、Markdown記号なし）`
+                : `以下の家計簿の月別・カテゴリ別実績をもとに、全月共通の無理のない「月間支出目標（実質自己負担額）」を1つ提案してください。
 現在設定中の目標: ${monthlyGoal > 0 ? `¥${monthlyGoal.toLocaleString()}` : '未設定'}
 当月（${currentMonth}）の見込み（予定）支出合計: ¥${plannedTotalCurrentMonth.toLocaleString()}
+${avgIncomeLine}
 
-【月別実績（確定分）】
+【月別実績（確定分・直近${monthCount}ヶ月）】
 ${summaryLines}
+
+【大分類別バランス（月平均・実質負担）】
+${groupLines}
+
+【カテゴリ別実績（月平均・実質負担）】
+${catLines || 'なし'}
+
+${judgmentRules}
 
 必ず以下のJSON形式のみで返してください：
 - evaluation: "appropriate"
@@ -2773,7 +2915,7 @@ ${summaryLines}
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        systemInstruction: { parts: [{ text: AI_SKILL_RULES }] },
+                        systemInstruction: { parts: [{ text: getSystemInstruction() }] },
                         contents: [{ role: 'user', parts: [{ text: prompt }] }],
                         generationConfig: {
                             responseMimeType: "application/json",
@@ -2843,6 +2985,369 @@ ${summaryLines}
             if (input && lastSuggestedGoalAmount > 0) {
                 input.value = lastSuggestedGoalAmount;
                 showToast(`¥${lastSuggestedGoalAmount.toLocaleString()} を入力欄にセットしました`);
+            }
+        }
+
+        // ==========================================
+        // 年間評価レポートモーダル & AI年間評価
+        // ==========================================
+        let annualReportYear = new Date().getFullYear();
+
+        function openAnnualReportModal() {
+            const [y] = (currentMonth || '').split('-').map(Number);
+            if (y > 2000) annualReportYear = y;
+            const modal = document.getElementById('annualReportModal');
+            const aiBox = document.getElementById('annualAiResultBox');
+            if (aiBox) {
+                aiBox.classList.add('hidden');
+                aiBox.textContent = '';
+            }
+            renderAnnualReport();
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        }
+
+        function closeAnnualReportModal() {
+            const modal = document.getElementById('annualReportModal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function changeAnnualYear(delta) {
+            annualReportYear += delta;
+            const aiBox = document.getElementById('annualAiResultBox');
+            if (aiBox) {
+                aiBox.classList.add('hidden');
+                aiBox.textContent = '';
+            }
+            renderAnnualReport();
+        }
+
+        function renderAnnualReport() {
+            const yearStr = String(annualReportYear);
+            const labelEl = document.getElementById('annualYearLabel');
+            if (labelEl) labelEl.textContent = `${yearStr}年`;
+
+            const yearItems = expenses.filter(e => (e.date || '').startsWith(`${yearStr}-`) && !e.isExcluded);
+            const incomeItems = yearItems.filter(e => e.type === 'income');
+            const actualExpenseItems = yearItems.filter(e => e.type !== 'income' && !e.isPlanned);
+
+            const annualIncome = incomeItems.reduce((s, e) => s + e.amount, 0);
+            const annualGross = actualExpenseItems.reduce((s, e) => s + e.amount, 0);
+            const annualClaim = actualExpenseItems.reduce((s, e) => s + getClaimAmount(e), 0);
+            const annualSelf = Math.max(0, annualGross - annualClaim);
+            const annualBalance = annualIncome - annualSelf;
+            const savingsRate = annualIncome > 0 ? Math.round((annualBalance / annualIncome) * 100) : null;
+
+            const incEl = document.getElementById('annualIncomeTotal');
+            const selfEl = document.getElementById('annualSelfTotal');
+            const grossEl = document.getElementById('annualGrossTotal');
+            const balEl = document.getElementById('annualBalanceTotal');
+            const rateEl = document.getElementById('annualSavingsRate');
+            if (incEl) incEl.textContent = `¥${annualIncome.toLocaleString()}`;
+            if (selfEl) selfEl.textContent = `¥${annualSelf.toLocaleString()}`;
+            if (grossEl) grossEl.textContent = `(総支出 ¥${annualGross.toLocaleString()})`;
+            if (balEl) {
+                balEl.textContent = `${annualBalance < 0 ? '-' : ''}¥${Math.abs(annualBalance).toLocaleString()}`;
+                balEl.className = `text-sm font-bold truncate ${annualBalance < 0 ? 'text-rose-600' : 'text-blue-700'}`;
+            }
+            if (rateEl) rateEl.textContent = savingsRate !== null ? `貯蓄率 ${savingsRate}%` : '貯蓄率 -';
+
+            // 月別集計（1〜12月）
+            const monthlySelf = new Array(12).fill(0);
+            const monthlyClaim = new Array(12).fill(0);
+            const monthlyPlanned = new Array(12).fill(0);
+            actualExpenseItems.forEach(e => {
+                const m = parseInt((e.date || '').split('-')[1], 10);
+                if (m >= 1 && m <= 12) {
+                    const claim = getClaimAmount(e);
+                    monthlySelf[m - 1] += Math.max(0, e.amount - claim);
+                    monthlyClaim[m - 1] += claim;
+                }
+            });
+            const plannedExpenseItems = yearItems.filter(e => e.type !== 'income' && e.isPlanned);
+            plannedExpenseItems.forEach(e => {
+                const m = parseInt((e.date || '').split('-')[1], 10);
+                if (m >= 1 && m <= 12) {
+                    monthlyPlanned[m - 1] += e.amount;
+                }
+            });
+            const monthlyTotalWithPlanned = monthlySelf.map((s, i) => s + monthlyClaim[i] + monthlyPlanned[i]);
+            const hasAnnualPlanned = monthlyPlanned.some(v => v > 0);
+            const activeMonths = monthlySelf.filter(v => v > 0).length;
+            const monthlyAvg = activeMonths > 0 ? Math.round(annualSelf / activeMonths) : 0;
+            const avgLabel = document.getElementById('annualMonthlyAvgLabel');
+            if (avgLabel) avgLabel.textContent = activeMonths > 0 ? `月平均 ¥${monthlyAvg.toLocaleString()}（${activeMonths}ヶ月分）` : '実績なし';
+
+            const chartEl = document.getElementById('annualMonthlyChart');
+            if (chartEl) {
+                const rawMax = Math.max(...monthlyTotalWithPlanned, monthlyGoal > 0 ? monthlyGoal : 0, 10000);
+                const maxVal = Math.ceil(rawMax / 10000) * 10000;
+                const W = 320, H = 104, padL = 32, padR = 4, padB = 18, padT = 8;
+                const plotW = W - padL - padR;
+                const barW = 16, gap = (plotW - 12 * barW) / 13;
+                const yOf = v => padT + (H - padT - padB) * (1 - v / maxVal);
+                const fmtY = v => v >= 10000 ? `${(v / 10000).toFixed(v % 10000 === 0 ? 0 : 1)}万` : `${Math.round(v).toLocaleString()}`;
+                const yTicks = [0, maxVal / 2, maxVal];
+                const yGrid = yTicks.map(v => `
+                    <line x1="${padL}" y1="${yOf(v).toFixed(1)}" x2="${W - padR}" y2="${yOf(v).toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>
+                    <text x="${padL - 4}" y="${(yOf(v) + 3).toFixed(1)}" text-anchor="end" font-size="8" fill="#64748b">${fmtY(v)}</text>
+                `).join('');
+                const goalLine = monthlyGoal > 0
+                    ? `<line x1="${padL}" y1="${yOf(monthlyGoal).toFixed(1)}" x2="${W - padR}" y2="${yOf(monthlyGoal).toFixed(1)}" stroke="#f43f5e" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.85"/>`
+                    : '';
+                const baseY = H - padB;
+                const bars = monthlyTotalWithPlanned.map((total, i) => {
+                    const x = padL + gap + i * (barW + gap);
+                    if (total === 0) {
+                        return `
+                            <rect x="${x.toFixed(1)}" y="${(baseY - 2).toFixed(1)}" width="${barW}" height="2" rx="1" fill="#e2e8f0"/>
+                            <text x="${(x + barW / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="8" fill="#64748b">${i + 1}</text>
+                        `;
+                    }
+                    const s = monthlySelf[i];
+                    const c = monthlyClaim[i];
+                    const p = monthlyPlanned[i];
+                    const isOver = monthlyGoal > 0 && s > monthlyGoal;
+                    const selfColor = isOver ? '#f43f5e' : '#3b82f6';
+
+                    const hSelf = Math.max(0, baseY - yOf(s));
+                    const ySelf = baseY - hSelf;
+                    const hClaim = Math.max(0, yOf(s) - yOf(s + c));
+                    const yClaim = ySelf - hClaim;
+                    const hPlanned = Math.max(0, yOf(s + c) - yOf(s + c + p));
+                    const yPlanned = yClaim - hPlanned;
+
+                    return `
+                        ${s > 0 ? `<rect x="${x.toFixed(1)}" y="${ySelf.toFixed(1)}" width="${barW}" height="${hSelf.toFixed(1)}" fill="${selfColor}"/>` : ''}
+                        ${c > 0 ? `<rect x="${x.toFixed(1)}" y="${yClaim.toFixed(1)}" width="${barW}" height="${hClaim.toFixed(1)}" fill="#cbd5e1"/>` : ''}
+                        ${p > 0 ? `<rect x="${x.toFixed(1)}" y="${yPlanned.toFixed(1)}" width="${barW}" height="${hPlanned.toFixed(1)}" fill="#fbbf24"/>` : ''}
+                        <text x="${(x + barW / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="8" fill="#64748b">${i + 1}</text>
+                    `;
+                }).join('');
+                const legend = `<div class="flex items-center justify-end gap-2.5 text-[9px] text-slate-500 pt-1 flex-wrap">
+                    <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-blue-500"></span>実質負担</span>
+                    <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-slate-300"></span>請求分</span>
+                    ${hasAnnualPlanned ? '<span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-amber-400"></span>見込み</span>' : ''}
+                    ${monthlyGoal > 0 ? `<span class="flex items-center gap-1"><span class="inline-block w-3 border-t border-dashed border-rose-500"></span>目標 ¥${monthlyGoal.toLocaleString()}</span>` : ''}
+                </div>`;
+                chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto overflow-visible">${yGrid}${goalLine}${bars}</svg>${legend}`;
+            }
+
+            // 年間カテゴリ別内訳
+            const annualPlanned = plannedExpenseItems.reduce((s, e) => s + e.amount, 0);
+            const annualTotalWithPlanned = annualGross + annualPlanned;
+            const catMap = {};
+            actualExpenseItems.forEach(e => {
+                const c = e.category || 'その他';
+                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
+                catMap[c].self += Math.max(0, e.amount - getClaimAmount(e));
+                catMap[c].gross += e.amount;
+                catMap[c].count += 1;
+            });
+            plannedExpenseItems.forEach(e => {
+                const c = e.category || 'その他';
+                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
+                catMap[c].planned += e.amount;
+            });
+            const catListEl = document.getElementById('annualCategoryList');
+            if (catListEl) {
+                const entries = Object.entries(catMap).sort((a, b) => (b[1].self + b[1].planned) - (a[1].self + a[1].planned));
+                if (entries.length === 0) {
+                    catListEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">${yearStr}年の確定支出データはありません</p>`;
+                } else {
+                    const legendHtml = `
+                        <div class="flex items-center justify-end gap-2.5 text-[9px] text-slate-500 pb-1">
+                            <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-blue-500"></span>実質負担</span>
+                            <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-slate-300"></span>請求分</span>
+                            ${annualPlanned > 0 ? '<span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-amber-400"></span>見込み</span>' : ''}
+                        </div>`;
+                    const rowsHtml = entries.map(([name, d]) => {
+                        const catTotal = d.gross + d.planned;
+                        const sharePct = annualTotalWithPlanned > 0 ? Math.round((catTotal / annualTotalWithPlanned) * 100) : 0;
+                        const claimPart = Math.max(0, d.gross - d.self);
+                        const selfBarW = annualTotalWithPlanned > 0 ? (d.self / annualTotalWithPlanned) * 100 : 0;
+                        const claimBarW = annualTotalWithPlanned > 0 ? (claimPart / annualTotalWithPlanned) * 100 : 0;
+                        const plannedBarW = annualTotalWithPlanned > 0 ? (d.planned / annualTotalWithPlanned) * 100 : 0;
+                        const catMonthlyAvg = activeMonths > 0 ? Math.round(d.self / activeMonths) : 0;
+                        const subParts = [`月平均 ¥${catMonthlyAvg.toLocaleString()}`, `総支出 ¥${d.gross.toLocaleString()}`];
+                        if (d.planned > 0) subParts.push(`<span class="text-amber-600 font-semibold">＋見込み ¥${d.planned.toLocaleString()}</span>`);
+                        return `
+                            <div>
+                                <div class="flex justify-between items-baseline text-xs mb-0.5">
+                                    <span class="font-semibold text-slate-700">${name} <span class="text-[10px] text-slate-400">${sharePct}% (${d.count}件)</span></span>
+                                    <span class="font-bold text-slate-800">¥${d.self.toLocaleString()}</span>
+                                </div>
+                                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden flex mb-0.5">
+                                    <div class="bg-blue-500 h-2" style="width:${selfBarW}%"></div>
+                                    <div class="bg-slate-300 h-2" style="width:${claimBarW}%"></div>
+                                    <div class="bg-amber-400 h-2" style="width:${plannedBarW}%"></div>
+                                </div>
+                                <div class="flex justify-end items-center text-[10px] text-slate-400 gap-1.5">
+                                    ${subParts.join(' ')}
+                                </div>
+                            </div>`;
+                    }).join('');
+                    catListEl.innerHTML = legendHtml + rowsHtml;
+                }
+            }
+        }
+
+        async function runAnnualAiEvaluation() {
+            const box = document.getElementById('annualAiResultBox');
+            if (!box) return;
+            box.classList.remove('hidden');
+
+            const yearStr = String(annualReportYear);
+            const now = new Date();
+            const thisYear = now.getFullYear();
+            const isFutureYear = annualReportYear > thisYear;
+            const isCurrentYear = annualReportYear === thisYear;
+
+            if (isFutureYear) {
+                box.textContent = `${yearStr}年は未来の年のため、年間AI評価は今年または過去の年でお試しください。`;
+                return;
+            }
+
+            const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
+            if (!apiKey) {
+                box.textContent = '設定画面でGemini APIキーを設定してからお試しください。';
+                return;
+            }
+
+            const yearItems = expenses.filter(e => (e.date || '').startsWith(`${yearStr}-`) && !e.isExcluded);
+            const actualExpenseItems = yearItems.filter(e => e.type !== 'income' && !e.isPlanned);
+            const incomeItems = yearItems.filter(e => e.type === 'income');
+
+            if (actualExpenseItems.length === 0 && incomeItems.length === 0) {
+                box.textContent = `${yearStr}年の明細データがありません。データを登録してからお試しください。`;
+                return;
+            }
+
+            const yearStatusText = isCurrentYear
+                ? `今年・進行中（${now.getMonth() + 1}/${now.getDate()}時点）`
+                : `過去の年（確定済み実績）`;
+
+            box.innerHTML = `
+                <div class="flex items-center justify-center py-4 gap-2 text-slate-500">
+                    <div class="loader"></div>
+                    <span class="text-xs font-semibold">${yearStr}年の年間データをAIが評価しています...</span>
+                </div>`;
+
+            const annualIncome = incomeItems.reduce((s, e) => s + e.amount, 0);
+            const annualGross = actualExpenseItems.reduce((s, e) => s + e.amount, 0);
+            const annualClaim = actualExpenseItems.reduce((s, e) => s + getClaimAmount(e), 0);
+            const annualSelf = Math.max(0, annualGross - annualClaim);
+            const annualBalance = annualIncome - annualSelf;
+
+            const monthlySelf = new Array(12).fill(0);
+            const catSelf = {};
+            const catMonths = {};
+            actualExpenseItems.forEach(e => {
+                const m = parseInt((e.date || '').split('-')[1], 10);
+                const selfVal = Math.max(0, e.amount - getClaimAmount(e));
+                if (m >= 1 && m <= 12) monthlySelf[m - 1] += selfVal;
+                const c = e.category || 'その他';
+                catSelf[c] = (catSelf[c] || 0) + selfVal;
+                if (!catMonths[c]) catMonths[c] = new Set();
+                if (selfVal > 0 && m >= 1 && m <= 12) catMonths[c].add(m);
+            });
+
+            const activeMonths = monthlySelf.filter(v => v > 0).length;
+            const achievedMonths = monthlyGoal > 0
+                ? monthlySelf.filter(v => v > 0 && v <= monthlyGoal).length
+                : 0;
+
+            const CATEGORY_GROUPS = [
+                { name: '食費系', categories: ['食費（自炊）', '外食・カフェ'] },
+                { name: '生活固定費', categories: ['住居・光熱費', '通信・サブスク'] },
+                { name: '日常変動費', categories: ['日用品', '交通費', '医療・美容'] },
+                { name: '自己投資・楽しみ', categories: ['娯楽・趣味', '交際費', '衣服・雑貨'] },
+                { name: 'その他', categories: ['特別費', 'その他'] }
+            ];
+
+            const groupLines = CATEGORY_GROUPS.map(g => {
+                const t = g.categories.reduce((s, c) => s + (catSelf[c] || 0), 0);
+                const pct = annualSelf > 0 ? Math.round((t / annualSelf) * 100) : 0;
+                return `・${g.name}: ¥${t.toLocaleString()}（${pct}%）`;
+            }).join('\n');
+
+            const catLines = Object.entries(catSelf)
+                .sort((a, b) => b[1] - a[1])
+                .map(([c, t]) => {
+                    const pct = annualSelf > 0 ? Math.round((t / annualSelf) * 100) : 0;
+                    const mCount = catMonths[c] ? catMonths[c].size : 0;
+                    const avg = activeMonths > 0 ? Math.round(t / activeMonths) : 0;
+                    return `・${c}: 年間¥${t.toLocaleString()}（${pct}%・月平均¥${avg.toLocaleString()}・${mCount}ヶ月発生）`;
+                })
+                .join('\n');
+
+            const monthLines = monthlySelf
+                .map((v, i) => v > 0 ? `${i + 1}月: ¥${v.toLocaleString()}` : null)
+                .filter(Boolean)
+                .join(' / ');
+
+            const prompt = `あなたは親切で頼れる日本の家計ファイナンシャルプランナーです。
+以下の${yearStr}年の年間家計簿データ（実績のある${activeMonths}ヶ月分）をもとに、年間を通した評価レポートを作成してください。
+スマホで読みやすい簡潔な日本語（箇条書き中心、見出しは【】で囲む、Markdownの**や#は使わない）で出力してください。
+
+【対象年の状態】
+・${yearStatusText}
+
+【年間サマリー】
+・年間収入: ¥${annualIncome.toLocaleString()}
+・年間総支出: ¥${annualGross.toLocaleString()}
+・パートナーへの請求合計: ¥${annualClaim.toLocaleString()}
+・年間実質自己負担: ¥${annualSelf.toLocaleString()}（月平均 ¥${activeMonths > 0 ? Math.round(annualSelf / activeMonths).toLocaleString() : 0}）
+・年間収支（貯蓄額）: ¥${annualBalance.toLocaleString()}${annualIncome > 0 ? `（貯蓄率 ${Math.round((annualBalance / annualIncome) * 100)}%）` : ''}
+${monthlyGoal > 0 ? `・月間目標 ¥${monthlyGoal.toLocaleString()} 達成月数: ${activeMonths}ヶ月中 ${achievedMonths}ヶ月` : ''}
+
+【月別の実質自己負担】
+${monthLines || 'なし'}
+
+【大分類別バランス】
+${groupLines}
+
+【カテゴリ別の年間実績】
+${catLines || 'なし'}
+
+【判断のルール】
+・請求分を差し引いた「実質自己負担額」を基準に判断すること。
+・${isCurrentYear
+    ? '現在は「今年（進行中）」であるため、ここまでの実績ペースを踏まえた年間の着地見込みと、年末〜来年に向けた改善方針としてアドバイスすること。'
+    : '現在は「過去の年（確定済み）」であるため、完了した1年間の確定実績として振り返ること。'}
+・発生月数が少ない高額支出（衣服・特別費など）は一時的な出費として切り分け、毎月発生していて全体比率が大きい変動費（外食・カフェ、娯楽・趣味など）を慢性的な使いすぎとして評価すること。
+
+【出力してほしい内容（4セクション）】
+1. 【年間総評】1年の収支バランス・貯蓄ペース・目標達成状況のひとこと評価
+2. 【季節性・トレンド】支出が増えた月／抑えられた月の傾向
+3. 【カテゴリ別の年間診断】慢性的な見直し対象と、一時的な特別費の切り分け
+4. 【${isCurrentYear ? '年末・来年に向けた改善方針' : '翌年以降に向けた改善方針'}】月間目標の目安と重点アクション2〜3個`;
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        systemInstruction: { parts: [{ text: getSystemInstruction() }] },
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }]
+                    })
+                });
+
+                if (!response.ok) throw new Error(`HTTPエラー: ${response.status}`);
+                const result = await response.json();
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!text) throw new Error('AIから有効な応答がありませんでした');
+                box.textContent = text.trim();
+            } catch (err) {
+                console.error('年間AI評価エラー:', err);
+                box.textContent = '年間AI評価に失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。';
             }
         }
 
@@ -3777,12 +4282,31 @@ ${JSON.stringify(referenceItems, null, 2)}
 
         async function runAiAnalysis() {
             const contentEl = document.getElementById('aiAnalysisContent');
+            const [curY, curM] = currentMonth.split('-').map(Number);
+            const now = new Date();
+            const isThisMonth = now.getFullYear() === curY && (now.getMonth() + 1) === curM;
+            const isFutureMonth = new Date(curY, curM - 1, 1) > new Date(now.getFullYear(), now.getMonth(), 1);
+
+            // 未来の月は確定実績がないため分析しない
+            if (isFutureMonth) {
+                contentEl.textContent = `${formatMonthLabel(currentMonth)}は未来の月のため、AI分析は当月または過去の月でお試しください。`;
+                return;
+            }
+
             const monthItems = expenses.filter(e => (e.date || '').startsWith(currentMonth));
 
             if (monthItems.length === 0) {
                 contentEl.textContent = `${formatMonthLabel(currentMonth)}の明細がまだ登録されていません。データを登録してからもう一度お試しください。`;
                 return;
             }
+
+            const daysInMonth = new Date(curY, curM, 0).getDate();
+            const elapsedDays = isThisMonth ? now.getDate() : daysInMonth;
+            const remainingDays = Math.max(0, daysInMonth - elapsedDays);
+            const progressPct = Math.round((elapsedDays / daysInMonth) * 100);
+            const periodStatusText = isThisMonth
+                ? `当月・月中（${curM}/${elapsedDays}時点・${daysInMonth}日中${elapsedDays}日経過[${progressPct}%]・残り${remainingDays}日）`
+                : `過去の月（確定済み実績）`;
 
             contentEl.innerHTML = `
                 <div class="flex flex-col items-center justify-center py-8 gap-3 text-slate-500">
@@ -3792,22 +4316,88 @@ ${JSON.stringify(referenceItems, null, 2)}
 
             const incomeItems = monthItems.filter(e => e.type === 'income' && !e.isExcluded);
             const expenseItems = monthItems.filter(e => e.type !== 'income' && !e.isExcluded);
+            const plannedItems = expenseItems.filter(e => e.isPlanned);
+            const actualExpenseItems = expenseItems.filter(e => !e.isPlanned);
             const incomeTotal = incomeItems.reduce((s, e) => s + e.amount, 0);
-            const expenseTotal = expenseItems.reduce((s, e) => s + e.amount, 0);
-            const balance = incomeTotal - expenseTotal;
-            const claimTotal = expenseItems.reduce((s, e) => s + getClaimAmount(e), 0);
+            const expenseTotal = actualExpenseItems.reduce((s, e) => s + e.amount, 0);
+            const plannedTotal = plannedItems.reduce((s, e) => s + e.amount, 0);
+            const claimTotal = actualExpenseItems.reduce((s, e) => s + getClaimAmount(e), 0);
+            const selfBurdenTotal = Math.max(0, expenseTotal - claimTotal);
+            const balance = incomeTotal - selfBurdenTotal;
 
+            // 大分類（判断側のみで使用する括り）
+            const CATEGORY_GROUPS = [
+                { name: '食費系', categories: ['食費（自炊）', '外食・カフェ'] },
+                { name: '生活固定費', categories: ['住居・光熱費', '通信・サブスク'] },
+                { name: '日常変動費', categories: ['日用品', '交通費', '医療・美容'] },
+                { name: '自己投資・楽しみ', categories: ['娯楽・趣味', '交際費', '衣服・雑貨'] },
+                { name: 'その他', categories: ['特別費', 'その他'] }
+            ];
+
+            // 当月のカテゴリ別集計（実質自己負担・総支出・見込み・件数）
             const catMap = {};
-            expenseItems.forEach(e => {
+            actualExpenseItems.forEach(e => {
                 const c = e.category || 'その他';
-                catMap[c] = (catMap[c] || 0) + e.amount;
+                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
+                const claim = getClaimAmount(e);
+                catMap[c].self += Math.max(0, e.amount - claim);
+                catMap[c].gross += e.amount;
+                catMap[c].count += 1;
             });
+            plannedItems.forEach(e => {
+                const c = e.category || 'その他';
+                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
+                catMap[c].planned += e.amount;
+            });
+
+            // 過去3ヶ月のカテゴリ別実績を集計（実質自己負担額ベース）
+            const pastMonths = [1, 2, 3].map(offset => {
+                const d = new Date(curY, curM - 1 - offset, 1);
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            });
+            const pastCatTotal = {};
+            const pastCatMonthSet = {};
+            expenses.forEach(e => {
+                if (e.type === 'income' || e.isExcluded || e.isPlanned) return;
+                const ym = (e.date || '').slice(0, 7);
+                if (!pastMonths.includes(ym)) return;
+                const c = e.category || 'その他';
+                const selfVal = Math.max(0, e.amount - getClaimAmount(e));
+                pastCatTotal[c] = (pastCatTotal[c] || 0) + selfVal;
+                if (!pastCatMonthSet[c]) pastCatMonthSet[c] = new Set();
+                if (selfVal > 0) pastCatMonthSet[c].add(ym);
+            });
+
+            // 大分類ごとの集計サマリー
+            const groupSummary = CATEGORY_GROUPS.map(g => {
+                let gSelf = 0, gGross = 0, gPlanned = 0;
+                g.categories.forEach(c => {
+                    const d = catMap[c];
+                    if (!d) return;
+                    gSelf += d.self;
+                    gGross += d.gross;
+                    gPlanned += d.planned;
+                });
+                const pct = selfBurdenTotal > 0 ? Math.round((gSelf / selfBurdenTotal) * 100) : 0;
+                return `・${g.name}: 実質¥${gSelf.toLocaleString()}（${pct}%） / 総支出¥${gGross.toLocaleString()}${gPlanned > 0 ? ` / 見込み+¥${gPlanned.toLocaleString()}` : ''}`;
+            }).join('\n');
+
+            // カテゴリ別集計＋過去3ヶ月平均との比較
             const catSummary = Object.entries(catMap)
-                .sort((a, b) => b[1] - a[1])
-                .map(([c, v]) => `・${c}: ¥${v.toLocaleString()}`)
+                .sort((a, b) => (b[1].self + b[1].planned) - (a[1].self + a[1].planned))
+                .map(([c, d]) => {
+                    const pct = selfBurdenTotal > 0 ? Math.round((d.self / selfBurdenTotal) * 100) : 0;
+                    const pTotal = pastCatTotal[c] || 0;
+                    const pAvg = Math.round(pTotal / 3);
+                    const activeMonths = pastCatMonthSet[c] ? pastCatMonthSet[c].size : 0;
+                    const pastNote = activeMonths === 0
+                        ? '過去3ヶ月: 支出なし'
+                        : `過去3ヶ月平均: ¥${pAvg.toLocaleString()}（うち支出あり${activeMonths}ヶ月）`;
+                    return `・${c}: 実質¥${d.self.toLocaleString()}（${pct}%・${d.count}件） / 総支出¥${d.gross.toLocaleString()}${d.planned > 0 ? ` / 見込み+¥${d.planned.toLocaleString()}` : ''} ｜ ${pastNote}`;
+                })
                 .join('\n');
 
-            const topItems = [...expenseItems]
+            const topItems = [...actualExpenseItems]
                 .sort((a, b) => b.amount - a.amount)
                 .slice(0, 15)
                 .map(e => `・${e.date} [${e.category}/${e.paymentMethod || '不明'}] ${e.store}: ¥${e.amount.toLocaleString()}${e.billing !== 'none' ? ` (請求:${e.billing === 'full' ? '全額' : '半額'})` : ''}`)
@@ -3816,24 +4406,41 @@ ${JSON.stringify(referenceItems, null, 2)}
             const prompt = `あなたは親切で頼れる日本の家計ファイナンシャルプランナーです。
 以下の${formatMonthLabel(currentMonth)}の家計簿データを分析し、スマホで読みやすい簡潔な日本語（箇条書き中心、見出しは【】で囲む、Markdownの**や#は使わない）でレポートしてください。
 
+【対象期間の状態】
+・${periodStatusText}
+
 【サマリー】
 ・収入合計: ¥${incomeTotal.toLocaleString()}
-・支出合計: ¥${expenseTotal.toLocaleString()}
-・収支差額: ¥${balance.toLocaleString()}
+・総支出合計: ¥${expenseTotal.toLocaleString()}
 ・パートナー（奥さん）への請求合計: ¥${claimTotal.toLocaleString()}
-・実質自己負担額: ¥${(expenseTotal - claimTotal).toLocaleString()}
-${monthlyGoal > 0 ? `・月間支出目標（実質自己負担）: ¥${monthlyGoal.toLocaleString()}（残り ¥${(monthlyGoal - (expenseTotal - claimTotal)).toLocaleString()}）` : ''}
+・実質自己負担額: ¥${selfBurdenTotal.toLocaleString()}
+・収支差額（収入−実質自己負担）: ¥${balance.toLocaleString()}
+${plannedTotal > 0 ? `・見込み（予定）支出合計: ¥${plannedTotal.toLocaleString()}` : ''}
+${monthlyGoal > 0 ? `・月間支出目標（実質自己負担）: ¥${monthlyGoal.toLocaleString()}（残り ¥${(monthlyGoal - selfBurdenTotal).toLocaleString()}）` : ''}
+${isThisMonth && monthlyGoal > 0 ? `・日割りペース目安（${elapsedDays}日時点）: ¥${Math.round((monthlyGoal / daysInMonth) * elapsedDays).toLocaleString()}` : ''}
 
-【カテゴリ別支出】
+【大分類別バランス（判断の参考）】
+${groupSummary}
+
+【カテゴリ別支出（実質負担・総支出・見込み・過去3ヶ月比較）】
 ${catSummary || 'なし'}
 
 【主な支出明細（金額上位）】
 ${topItems || 'なし'}
 
+【判定のルール】
+・請求分を差し引いた「実質自己負担額」を基準に判断すること（例：全額請求で実質¥0なら問題なし）。
+・${isThisMonth
+    ? '現在は「月中」であるため、食費・外食などの変動費は経過日数に対するペースや月末着地見込みで評価すること。住居・光熱費や通信・サブスクなどの固定費は月初にまとめて計上されやすいため、現時点で比率が高くても過度に厳しく指摘しないこと。'
+    : '現在は「過去の月（確定済み）」であるため、月全体の確定実績として振り返り、「改善アクション」は来月以降に向けた改善策として提案すること。'}
+・過去3ヶ月の実績を必ず考慮すること。例えば当月が高めでも「過去3ヶ月で支出なし」など数ヶ月に1回の一時的なまとめ買い（衣服・特別費・家電など）であれば「▲要見直し」ではなく「△やや注目（一時的な支出の可能性）」と穏やかに評価すること。
+・毎月継続的に発生していて過去3ヶ月平均を大きく上回るカテゴリや、全体比率が大きいカテゴリは「▲要見直し」とすること。
+
 【出力してほしい内容】
-1. 【今月の総評】収支バランスや貯蓄ペースのひとこと評価
-2. 【気になる支出ポイント】割合が大きいカテゴリや高額支出・重複しやすそうな項目の指摘
-3. 【来月への節約アドバイス】すぐ実践できる具体的なアクションを2〜3個`;
+1. 【今月の総評】収支バランスや目標ペースのひとこと評価
+2. 【大分類のバランス】5つの大分類の構成と、膨らみやすい大分類の指摘
+3. 【カテゴリ別・改善判定】「△やや注目」「▲要見直し」に該当するカテゴリのみを1行ずつ理由つきで出力すること。「問題なし」のカテゴリは絶対に出力しないこと（該当がなければ「特に見直しが必要なカテゴリはありません」の1行のみ）。
+4. 【${isThisMonth ? '今すぐできる改善アクション' : '来月以降に向けた改善アクション'}】要見直しカテゴリを中心に、優先度の高い具体的なアクションを2〜3個`;
 
             try {
                 const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || "";
@@ -3848,68 +4455,26 @@ ${topItems || 'なし'}
                     })
                 });
 
-                if (!response.ok) {
-                    throw new Error(`HTTPエラー: ${response.status}`);
-                }
-
+                if (!response.ok) throw new Error(`HTTPエラー: ${response.status}`);
                 const result = await response.json();
                 const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
                 if (!text) throw new Error('AIから有効な応答がありませんでした');
-
                 contentEl.textContent = text.trim();
             } catch (err) {
-                console.error(err);
-                contentEl.textContent = 'AI分析に失敗しました。通信環境や設定画面のGemini APIキーをご確認のうえ、再度お試しください。';
+                console.error('AI分析エラー:', err);
+                contentEl.textContent = 'AI分析に失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。';
             }
         }
 
-        function copyReport() {
-            const ta = document.getElementById('reportText');
-            ta.select();
-            document.execCommand('copy');
-            showToast('レポートをコピーしました');
-        }
-
-        function triggerDownload(content, filename, mimeType) {
-            const blob = new Blob([content], { type: mimeType });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-        }
-
-        function openExportModal() {
-            const monthItems = expenses.filter(e => (e.date || '').startsWith(currentMonth));
-            const header = ['日付', 'カテゴリ', '店名・内容', '金額', '請求区分', '請求額', 'メモ'];
-            const rows = monthItems.map(e => [
-                e.date,
-                e.category,
-                `"${(e.store || '').replace(/"/g, '""')}"`,
-                e.amount,
-                e.billing === 'full' ? '全額' : e.billing === 'half' ? '半額' : 'なし',
-                getClaimAmount(e),
-                `"${(e.memo || '').replace(/"/g, '""')}"`
-            ].join(','));
-            const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
-            triggerDownload(csv, `kakeibo_${currentMonth}.csv`, 'text/csv;charset=utf-8;');
-            showToast(`${formatMonthLabel(currentMonth)}のCSVを出力しました`);
-        }
-
         function switchView(view) {
-            const listView = document.getElementById('view-list');
-            const registerView = document.getElementById('view-register');
+            const viewList = document.getElementById('view-list');
+            const viewRegister = document.getElementById('view-register');
             const navList = document.getElementById('nav-list');
             const navRegister = document.getElementById('nav-register');
-            const monthBar = document.getElementById('monthSwitcherBar');
+            const isList = view !== 'register';
 
-            const isList = view === 'list';
-            if (listView) listView.classList.toggle('hidden', !isList);
-            if (registerView) registerView.classList.toggle('hidden', isList);
-            if (monthBar) monthBar.classList.toggle('hidden', !isList);
+            if (viewList) viewList.classList.toggle('hidden', !isList);
+            if (viewRegister) viewRegister.classList.toggle('hidden', isList);
 
             if (navList) {
                 navList.className = isList
@@ -4486,41 +5051,6 @@ ${topItems || 'なし'}
                 };
                 trySilentSync();
             }
-        }
-        async function loadSampleData() {
-            const ym = currentMonth || new Date().toISOString().slice(0, 7);
-            const samples = [
-                { type: 'income',  date: `${ym}-25`, category: '給与',   store: '株式会社〇〇 給与振込', amount: 320000, paymentMethod: '三菱UFJ', billing: 'none', memo: 'サンプル収入' },
-                { type: 'expense', date: `${ym}-02`, category: '光熱費', store: '東京電力エナジー',       amount: 9800,   paymentMethod: 'エポス',  billing: 'half', memo: '電気代' },
-                { type: 'expense', date: `${ym}-05`, category: '食費',   store: 'ライフ',                 amount: 6420,   paymentMethod: 'エポス',  billing: 'half', memo: 'まとめ買い' },
-                { type: 'expense', date: `${ym}-07`, category: '交通費', store: 'JR東日本 電車利用',      amount: 1240,   paymentMethod: 'Suica',   billing: 'none', memo: '通勤・移動' },
-                { type: 'expense', date: `${ym}-09`, category: '外食',   store: 'サイゼリヤ',             amount: 3200,   paymentMethod: 'エポス',  billing: 'half', memo: '夕食' },
-                { type: 'expense', date: `${ym}-12`, category: '日用品', store: 'マツモトキヨシ',         amount: 4150,   paymentMethod: 'エポス',  billing: 'half', memo: '洗剤・ティッシュ' },
-                { type: 'expense', date: `${ym}-14`, category: '食費',   store: '業務スーパー',           amount: 5380,   paymentMethod: '現金',    billing: 'half', memo: '冷凍食品など' },
-                { type: 'expense', date: `${ym}-16`, category: '娯楽',   store: 'TOHOシネマズ',           amount: 4000,   paymentMethod: 'エポス',  billing: 'half', memo: '映画鑑賞' },
-                { type: 'expense', date: `${ym}-18`, category: '外食',   store: 'スターバックス',         amount: 1380,   paymentMethod: 'Suica',   billing: 'none', memo: 'カフェ' },
-                { type: 'expense', date: `${ym}-20`, category: '食費',   store: 'セブン-イレブン',        amount: 2450,   paymentMethod: 'Suica',   billing: 'none', memo: 'コンビニ' },
-                { type: 'expense', date: `${ym}-21`, category: 'その他', store: 'Amazon.co.jp',           amount: 12800,  paymentMethod: 'エポス',  billing: 'full', memo: '奥さん注文分' },
-                { type: 'expense', date: `${ym}-26`, category: '光熱費', store: '東京ガス（予定）',       amount: 8500,   paymentMethod: 'エポス',  billing: 'none', isPlanned: true, memo: 'ガス代見込み' },
-                { type: 'expense', date: `${ym}-28`, category: '娯楽',   store: '年末の食事会（予定）',   amount: 6000,   paymentMethod: '現金',    billing: 'none', isPlanned: true, memo: '支出予想' }
-            ];
-
-            samples.forEach(s => {
-                if (!isDuplicateExpense(s.date, s.store, s.amount)) {
-                    expenses.unshift({ id: crypto.randomUUID(), ...s });
-                }
-            });
-
-            if (gdriveAccessToken && gdriveFileId) {
-                await saveToStorage();
-                showToast(`${formatMonthLabel(ym)}のサンプルデータ（見込み含む）を投入しました`);
-            } else {
-                showToast(`${formatMonthLabel(ym)}のサンプルデータ（見込み含む）をメモリ上に投入しました（未同期）`, 3500);
-            }
-
-            updateMonthHeaderUI();
-            renderExpenses();
-            switchView('list');
         }
 
         window.onload = initApp;
