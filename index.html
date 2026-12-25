@@ -1138,22 +1138,26 @@
         const CUSTOM_AI_PROMPT_KEY = 'smart_kakeibo_custom_ai_prompt';
         const AI_SKILL_RULES = 'あなたは日本の家計簿管理・レシート解析・支出分析の優秀なアシスタントです。指示されたJSON形式や出力ルールを厳密に守ってください。';
 
+        // localStorageに保存されているユーザー独自のAI追加指示を取得する
         function getCustomAiPrompt() {
             return (localStorage.getItem(CUSTOM_AI_PROMPT_KEY) || '').trim();
         }
 
+        // 基本ルール（AI_SKILL_RULES）とユーザーの追加指示を結合したシステムプロンプトを返す
         function getSystemInstruction() {
             const customPrompt = getCustomAiPrompt();
             if (!customPrompt) return AI_SKILL_RULES;
             return `${AI_SKILL_RULES}\n\n【ユーザーからの追加指示（上記の基本ルール・出力形式を壊さない範囲で考慮）】\n${customPrompt}`;
         }
 
+        // 設定画面の「AIへの追加指示」編集エリアの表示・非表示を切り替える
         function toggleCustomAiPromptEditor() {
             const editor = document.getElementById('customAiPromptEditor');
             if (!editor) return;
             editor.classList.toggle('hidden');
         }
 
+        // 入力されたAI追加指示をlocalStorageに保存（空なら削除）して編集エリアを閉じる
         function saveCustomAiPrompt() {
             const input = document.getElementById('inputCustomAiPrompt');
             const editor = document.getElementById('customAiPromptEditor');
@@ -1168,6 +1172,7 @@
             if (editor) editor.classList.add('hidden');
         }
 
+        // 保存済みのAI追加指示を削除し、入力欄と編集エリアをリセットする
         function clearCustomAiPrompt() {
             localStorage.removeItem(CUSTOM_AI_PROMPT_KEY);
             const input = document.getElementById('inputCustomAiPrompt');
@@ -1201,6 +1206,7 @@
         let pendingExpensePayload = null;
         let toastTimer = null;
 
+        // 画面下部に短時間のトースト通知メッセージを表示する
         function showToast(message, duration = 2600) {
             const toast = document.getElementById('toast');
             if (!toast) return;
@@ -1214,6 +1220,7 @@
             }, duration);
         }
 
+        // FileオブジェクトをGemini API送信用のBase64文字列（データURLのヘッダー除去済み）に変換する
         function fileToBase64(file) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
@@ -1230,6 +1237,7 @@
         // ==========================================
         // トップ画面（ログイン・再接続ゲート）制御
         // ==========================================
+        // 起動時やセッション切れ時にトップのログインゲート画面を表示する
         function showAuthGate(isExpired = false) {
             const overlay = document.getElementById('authGateOverlay');
             const label = document.getElementById('authGateLoginBtnLabel');
@@ -1242,6 +1250,7 @@
             }
         }
 
+        // ログイン完了後またはテスト表示時にログインゲート画面を非表示にする
         function hideAuthGate() {
             const overlay = document.getElementById('authGateOverlay');
             if (overlay) {
@@ -1250,6 +1259,7 @@
             }
         }
 
+        // Google OAuth クライアントID初期設定モーダルを開く
         function openClientIdSetupModal() {
             const modal = document.getElementById('clientIdSetupModal');
             const input = document.getElementById('setupClientIdInput');
@@ -1260,6 +1270,7 @@
             }
         }
 
+        // Google OAuth クライアントID初期設定モーダルを閉じる
         function closeClientIdSetupModal() {
             const modal = document.getElementById('clientIdSetupModal');
             if (modal) {
@@ -1268,6 +1279,7 @@
             }
         }
 
+        // 設定JSONファイルからクライアントID（および含まれていればAPIキー）を読み込んで反映する
         function handleClientIdJsonImport(event) {
             const file = event.target.files?.[0];
             if (!file) return;
@@ -1298,6 +1310,7 @@
             event.target.value = '';
         }
 
+        // 初期設定モーダルで入力されたクライアントIDを保存し、そのままGoogleログインを開始する
         function saveClientIdFromModalAndLogin() {
             const clientId = (document.getElementById('setupClientIdInput')?.value || '').trim();
             if (!clientId) {
@@ -1311,6 +1324,7 @@
             signInGoogleDrive();
         }
 
+        // ログインゲートのメインボタン押下時に、ID未設定なら設定モーダルを開き、設定済みならログインする
         function handleAuthGateLogin() {
             const savedClientId = (localStorage.getItem(GDRIVE_CLIENT_ID_KEY) || '').trim();
             if (!savedClientId) {
@@ -1318,27 +1332,28 @@
                 return;
             }
             signInGoogleDrive();
-            // カテゴリ別内訳描画（実質自己負担・総支出・見込み：表示フィルターに影響されず常に全分類を表示）
-            const catMap = {};
-            expenseItems.forEach(e => {
-                const c = normalizeExpenseCategory(e.category);
-                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
-                const claim = getClaimAmount(e);
-                catMap[c].self += Math.max(0, e.amount - claim);
-                catMap[c].gross += e.amount;
-                catMap[c].count += 1;
-            });
-            plannedItems.forEach(e => {
-                const c = normalizeExpenseCategory(e.category);
-                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
-                catMap[c].planned += e.amount;
-            });
-            const cats = Object.entries(catMap).sort((a, b) => (b[1].self + b[1].planned) - (a[1].self + a[1].planned));
-            const allTotalWithPlanned = total + plannedTotal;
-            const catEl = document.getElementById('categorySummaryList');
-            if (catEl) {
-                if (cats.length === 0) {
-                    catEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-2">この月の支出はありません</p>';
+        }
+
+        // 現在の家計簿データ・学習ルール・目標金額をGoogleドライブ上のJSONへ保存する
+        async function saveToStorage() {
+            if (!(gdriveAccessToken && gdriveFileId)) {
+                hasUnsavedChanges = true;
+                updateFileStatusUI();
+                showToast('Googleドライブに未接続のため、設定画面からログインして同期してください', 3500);
+                return false;
+            }
+            try {
+                await uploadToGoogleDrive();
+                hasUnsavedChanges = false;
+                updateFileStatusUI();
+                return true;
+            } catch (err) {
+                console.error('Googleドライブ保存エラー:', err);
+                hasUnsavedChanges = true;
+                updateFileStatusUI();
+                if (err.status === 401) {
+                    showToast('接続の有効期限が切れました。再ログインしてください', 3500);
+                    showAuthGate(true);
                 } else {
                     showToast('Googleドライブへの保存に失敗したため設定画面を確認してください', 3500);
                 }
@@ -1346,6 +1361,7 @@
             }
         }
 
+        // 設定画面のファイル接続状態・未保存警告・学習ルール件数バッジの表示を更新する
         function updateFileStatusUI() {
             const badge = document.getElementById('fileLinkBadge');
             const nameEl = document.getElementById('linkedFileName');
@@ -1380,6 +1396,7 @@
             }
         }
 
+        // Gemini APIキーの設定状態（設定済み／未設定）をラベル表示する
         function updateApiKeyStatus(key) {
             const el = document.getElementById('apiKeyStatus');
             if (!el) return;
@@ -1392,6 +1409,7 @@
             }
         }
 
+        // 同じ日付・金額・店名（または元店名）の明細がすでに登録済みか判定する（重複防止用）
         function isDuplicateExpense(date, store, amount, originalStore = '') {
             const normStore = (store || '').trim().toLowerCase();
             const normOriginal = (originalStore || '').trim().toLowerCase();
@@ -1404,7 +1422,7 @@
             });
         }
 
-        // 音声入力で登録された仮明細を探し、クレカ・レシート明細（正確な金額・店名）で優先補完（マージ）
+        // 音声入力で登録された仮明細を探し、クレカ・レシート明細（正確な金額・店名）で優先補完（マージ）する
         function tryMergeWithVoiceEntry(incoming) {
             if (!incoming || incoming.type === 'income') return false;
             const inInfo = getDateInfo(incoming.date);
@@ -1473,7 +1491,7 @@
             return normalized;
         }
 
-        // 学習ルールを保存（同一カテゴリ＆請求区分なら更新、別パターンなら追加／上限5件）
+        // 店名ごとの学習ルールを保存・更新する（同一カテゴリ＆請求区分なら更新、別パターンなら追加／上限5件）
         function saveStoreRule(store, category, billing, amount = 0, items = []) {
             const key = (store || '').trim().toLowerCase();
             if (!key) return;
@@ -1546,7 +1564,7 @@
             storeRules[key] = list;
         }
 
-        // 正規ルール（count >= 2）から最適なルールを選択して適用
+        // 正規ルール（count >= 2）や過去履歴から最適なカテゴリ・請求区分を選択して適用する
         function applyStoreRule(item) {
             const key = (item.store || '').trim().toLowerCase();
             const raw = key ? storeRules[key] : null;
@@ -1611,6 +1629,7 @@
             return item;
         }
 
+        // エポス明細のSuicaチャージ自動除外など、ルールベースの初期カテゴリ・請求区分を推定する
         function inferCategoryAndBilling(store, paymentMethod, excludeSuicaCharge) {
             const s = (store || '').toLowerCase();
             if (excludeSuicaCharge && paymentMethod === 'エポス' && s.includes('suica')) {
@@ -1619,7 +1638,7 @@
             return { category: 'その他', billing: 'none', memoSuffix: '' };
         }
 
-        // Suicaの「物販」など店名が不明な明細を過去履歴(±50円以内)または初期金額レンジから自動推測
+        // Suicaの「物販」など店名が不明な明細を過去履歴(±50円以内)または初期金額レンジから自動推測する
         function inferSuicaBuppan(store, amount, paymentMethod) {
             if (paymentMethod !== 'Suica') return null;
             const norm = (store || '').trim();
@@ -1676,7 +1695,7 @@
             return null;
         }
 
-        // カタカナ主体・英数字略称など、パッと見で分かりにくい店名か判定
+        // カタカナ主体・英数字略称など、パッと見で分かりにくい店名か判定する
         function isUnclearStoreName(store) {
             const s = (store || '').trim();
             if (!s) return false;
@@ -1688,7 +1707,7 @@
             return false;
         }
 
-        // 日付文字列(YYYY-MM-DD)から曜日と前後1日の判定用数値を取得
+        // 日付文字列(YYYY-MM-DD)から曜日と前後1日の判定用タイムスタンプを取得する
         function getDateInfo(dateStr) {
             const m = (dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
             if (!m) return { ms: null, weekday: '' };
@@ -1697,7 +1716,7 @@
             return { ms: d.getTime(), weekday: weekdays[d.getDay()] || '' };
         }
 
-        // エポス等の不明なカタカナ・略称明細を、同日・前後1日の他明細（Suica乗車駅など）をヒントにAIで解読
+        // エポス等の不明なカタカナ・略称明細を、同日・前後1日の他明細（Suica乗車駅など）をヒントにAIで解読する
         async function resolveUnclearStoresWithAi(targetItems) {
             const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
             if (!apiKey || !Array.isArray(targetItems) || targetItems.length === 0) return;
@@ -1798,6 +1817,7 @@ ${JSON.stringify(itemsPayload, null, 2)}
             }
         }
 
+        // HTTPリクエストが失敗した際に待機時間を延ばしつつ指定回数リトライするfetchラッパー
         async function fetchWithRetry(url, options, retries = 2) {
             for (let i = 0; i <= retries; i++) {
                 const res = await fetch(url, options);
@@ -1809,6 +1829,7 @@ ${JSON.stringify(itemsPayload, null, 2)}
         // ==========================================
         // 起動時・登録時のJSON読み込みガード処理
         // ==========================================
+        // 登録処理の前に既存JSONデータが未読み込みであれば同期を試み、統合漏れを防ぐ
         async function ensureDataLoadedBeforeRegister() {
             if (isDataLoadedFromJson || expenses.length > 0 || linkedFileName || gdriveFileId) {
                 return;
@@ -1827,6 +1848,7 @@ ${JSON.stringify(itemsPayload, null, 2)}
         // ==========================================
         // レシート・スクショ画像（複数枚可）からのAI読込
         // ==========================================
+        // レシートやスクショ画像（複数選択可）を受け取り、AI解析・登録処理へ渡す
         async function handleMultipleImagesUpload(event) {
             const files = Array.from(event.target.files || []);
             if (files.length === 0) return;
@@ -1835,12 +1857,12 @@ ${JSON.stringify(itemsPayload, null, 2)}
             event.target.value = '';
         }
 
-        // 三菱UFJ銀行アプリのスクショ読込
+        // 三菱UFJ銀行アプリのスクリーンショットをAI解析・登録処理へ渡す
         async function processMufgScreenshots(files) {
             await processMixedStatementScreenshots(files, '三菱UFJ', true, true);
         }
 
-        // PDF明細読込
+        // PDF利用明細ファイルを受け取り、選択中の支払い区分設定でAI解析・登録処理へ渡す
         async function handleFileUpload(event, fileType) {
             const file = event.target.files?.[0];
             if (!file) return;
@@ -1853,7 +1875,7 @@ ${JSON.stringify(itemsPayload, null, 2)}
             event.target.value = '';
         }
 
-        // CSV行をダブルクォート考慮で分割
+        // CSVの1行をダブルクォート内のカンマを考慮して配列に分割する
         function parseCsvLine(line) {
             const result = [];
             let current = '';
@@ -1878,7 +1900,7 @@ ${JSON.stringify(itemsPayload, null, 2)}
             return result;
         }
 
-        // YYYY/M/D や YYYY年M月D日 などを YYYY-MM-DD に正規化
+        // YYYY/M/D や YYYY年M月D日 などの日付表記を YYYY-MM-DD 形式に正規化する
         function normalizeCsvDate(raw) {
             const s = (raw || '').trim().replace(/[年月]/g, '/').replace(/日/g, '');
             const m = s.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
@@ -1888,7 +1910,7 @@ ${JSON.stringify(itemsPayload, null, 2)}
             return '';
         }
 
-        // CSVファイルを文字コード自動判定（UTF-8 / Shift-JIS）して読み込み
+        // CSVファイルを文字コード自動判定（UTF-8 / Shift-JIS）してテキストで読み込む
         async function readCsvTextAuto(file) {
             const buffer = await file.arrayBuffer();
             const utf8Text = new TextDecoder('utf-8').decode(buffer);
@@ -1899,7 +1921,7 @@ ${JSON.stringify(itemsPayload, null, 2)}
             return utf8Text.replace(/^\uFEFF/, '');
         }
 
-        // CSV明細読み込み処理（エポス / Suica / 三菱UFJ / 汎用家計簿CSV対応）
+        // CSV明細ファイルを読み込み、ヘッダー自動検出・重複スキップ・ルール適用・AI店名解読を行って一括登録する
         async function handleCsvStatementUpload(event) {
             const file = event.target.files?.[0];
             if (!file) return;
@@ -2047,7 +2069,7 @@ ${JSON.stringify(itemsPayload, null, 2)}
             }
         }
 
-        // エポス・Suica・三菱UFJアプリ画面のスクリーンショット（複数枚・混在可）からAI一括読込
+        // エポス・Suica・三菱UFJアプリ画面のスクリーンショット（複数枚・混在可）を受け取りAI一括読込を実行する
         async function handleStatementScreenshotsUpload(event) {
             const files = Array.from(event.target.files || []);
             if (files.length === 0) return;
@@ -2066,7 +2088,7 @@ ${JSON.stringify(itemsPayload, null, 2)}
             event.target.value = '';
         }
 
-        // エポス・Suica・三菱UFJが混在しても自動判別して一括取込
+        // 画像・PDF（レシート・エポス・Suica・三菱UFJ混在可）をGemini AIで解析し、明細を自動判別・一括登録する
         async function processMixedStatementScreenshots(files, defaultPaymentMethod, excludeSuicaCharge, skipDuplicates) {
             const overlay = document.getElementById('loadingOverlay');
             const titleEl = document.getElementById('loadingTitle');
@@ -2286,12 +2308,14 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
         // ==========================================
         // 月切り替え・描画・モーダル・出力処理
         // ==========================================
+        // YYYY-MM形式の文字列を「YYYY年M月」の表示用ラベルに変換する
         function formatMonthLabel(ym) {
             if (!ym || !ym.includes('-')) return ym;
             const [y, m] = ym.split('-');
             return `${y}年${parseInt(m, 10)}月`;
         }
 
+        // ヘッダー・収支カード・カテゴリ内訳の対象月ラベルを現在の currentMonth に合わせて更新する
         function updateMonthHeaderUI() {
             const label = formatMonthLabel(currentMonth);
             const headerLabel = document.getElementById('currentMonthLabel');
@@ -2302,10 +2326,12 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             if (catLabel) catLabel.textContent = label;
         }
 
+        // 月選択UIの表示を更新する（updateMonthHeaderUIのラッパー）
         function updateMonthFilterOptions() {
             updateMonthHeaderUI();
         }
 
+        // 対象月を指定月数（-1で前月、+1で翌月）移動して画面を再描画する
         function changeMonth(delta) {
             const [y, m] = currentMonth.split('-').map(Number);
             const d = new Date(y, m - 1 + delta, 1);
@@ -2314,18 +2340,21 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             renderExpenses();
         }
 
+        // 対象月を今月に戻して画面を再描画する
         function goToThisMonth() {
             currentMonth = new Date().toISOString().slice(0, 7);
             updateMonthHeaderUI();
             renderExpenses();
         }
 
+        // 指定した年月（YYYY-MM）へ直接移動して画面を再描画する
         function selectMonthFromSummary(ym) {
             currentMonth = ym;
             updateMonthHeaderUI();
             renderExpenses();
         }
 
+        // 明細一覧の表示フィルター（すべて／収入／カテゴリ別／集計除外）を切り替えて再描画する
         function setBillingFilter(filter) {
             currentBillingFilter = filter;
             const selectEl = document.getElementById('billingFilterSelect');
@@ -2333,6 +2362,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             renderExpenses();
         }
 
+        // 明細の奥さんへの請求額（全額=そのまま、半額=50%、収入・見込み・除外=0）を計算する
         function getClaimAmount(item) {
             if (item.type === 'income' || item.isPlanned || item.isExcluded) return 0;
             if (item.billing === 'full') return item.amount;
@@ -2340,12 +2370,13 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             return 0;
         }
 
+        // カテゴリ名を標準12分類（EXPENSE_CATEGORIES）に正規化する（未定義名は「その他」に統一）
         function normalizeExpenseCategory(cat) {
             const c = (cat || '').trim();
             return EXPENSE_CATEGORIES.includes(c) ? c : 'その他';
         }
 
-        // 一括編集バーの表示・ボタン状態を更新（startBulkEdit / cancelBulkEdit / commitBulkEdit / initApp から呼び出し）
+        // 一括編集バーの表示テキスト・ボタン（編集／AIで見直す／キャンセル／確定）の状態を更新する
         function updateBulkEditUI() {
             const statusEl = document.getElementById('bulkEditStatusText');
             const startBtn = document.getElementById('btnStartBulkEdit');
@@ -2376,6 +2407,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             if (commitBtn) commitBtn.classList.remove('hidden');
         }
 
+        // 一括編集モードを開始し、キャンセル時の復元用に現在のデータとルールをバックアップする
         function startBulkEdit() {
             if (isBulkEditMode) return;
             isBulkEditMode = true;
@@ -2391,6 +2423,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             showToast('編集モードに入りました。最後に「確定」で一括保存されます');
         }
 
+        // 一括編集モード中の変更・削除予定をすべて破棄し、バックアップから元に戻す
         function cancelBulkEdit() {
             if (!isBulkEditMode) return;
             if (bulkEditBackupExpenses) {
@@ -2409,6 +2442,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             showToast('編集をキャンセルしました');
         }
 
+        // 一括編集モード中の変更と削除予定を確定し、Googleドライブへ1回だけまとめて保存する
         async function commitBulkEdit() {
             if (!isBulkEditMode) return;
             if (bulkEditChangeCount === 0 && bulkEditDeletedIds.size === 0) {
@@ -2441,6 +2475,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             showToast(`${count}件の変更をまとめて保存しました`);
         }
 
+        // 指定明細の請求区分（なし／半額／全額）を更新し、学習ルールにも反映する
         async function updateItemBilling(id, billing) {
             const item = expenses.find(e => e.id === id);
             if (!item) return;
@@ -2464,6 +2499,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             renderExpenses();
         }
 
+        // 指定明細を削除する（一括編集モード中は削除予定のON/OFFを切り替え、通常時は即時削除）
         async function deleteExpense(id) {
             if (isBulkEditMode) {
                 if (bulkEditDeletedIds.has(id)) {
@@ -2492,6 +2528,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             showToast('明細を削除しました');
         }
 
+        // 対象月の収支サマリー・カテゴリ別内訳・目標進捗グラフ・明細一覧をまとめて描画する
         function renderExpenses() {
             const monthItems = expenses.filter(e => (e.date || '').startsWith(currentMonth));
             const allExpenseItems = monthItems.filter(e => e.type !== 'income' && !e.isExcluded);
@@ -2834,6 +2871,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             }
         }
 
+        // 年間レポートのデータをもとにGemini AIで年間家計評価レポートを生成して表示する
         async function runAnnualAiEvaluation() {
             const box = document.getElementById('annualAiResultBox');
             if (!box) return;
@@ -2991,6 +3029,7 @@ ${catLines || 'なし'}
         const EXPENSE_CATEGORIES = ['食費（自炊）', '外食・カフェ', '住居・光熱費', '通信・サブスク', '日用品', '交通費', '医療・美容', '娯楽・趣味', '交際費', '衣服・雑貨', '特別費', 'その他'];
         const INCOME_CATEGORIES = ['給与', '賞与', '副業', '臨時収入', 'その他'];
 
+        // 登録モーダル内で「支出／収入」の選択に応じて請求設定・見込み設定・カテゴリ選択肢を切り替える
         function toggleEntryTypeUI() {
             const type = document.querySelector('input[name="entryType"]:checked')?.value || 'expense';
             const isIncome = type === 'income';
@@ -3019,6 +3058,7 @@ ${catLines || 'なし'}
             }
         }
 
+        // 手動追加モーダルを初期値（対象月・現金・半額請求など）で開く
         function openAddModal() {
             ensureDataLoadedBeforeRegister();
             document.getElementById('editId').value = '';
@@ -3047,6 +3087,7 @@ ${catLines || 'なし'}
             document.getElementById('addModal').classList.add('flex');
         }
 
+        // 指定IDの明細データを入力欄にセットして編集モーダルを開く
         function openEditModal(id) {
             const item = expenses.find(e => e.id === id);
             if (!item) return;
@@ -3072,12 +3113,13 @@ ${catLines || 'なし'}
             document.getElementById('addModal').classList.add('flex');
         }
 
+        // 手動追加・編集モーダルを閉じる
         function closeAddModal() {
             document.getElementById('addModal').classList.add('hidden');
             document.getElementById('addModal').classList.remove('flex');
         }
 
-        // 編集モーダル内で画像（Amazon購入履歴・レシート等）からカテゴリ・メモを自動補完
+        // 編集モーダル内で画像（Amazon購入履歴・レシート等）をAI解析し、カテゴリやメモを自動補完する
         async function handleEditModalImageAutoFill(event) {
             const file = event.target.files?.[0];
             if (!file) return;
@@ -3198,7 +3240,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             }
         }
 
-        // 支出・収入の金額異常チェック
+        // 入力された金額が極端・桁違い・同月平均の5倍以上でないか異常値をチェックし、警告理由の配列を返す
         function checkUnusualAmount(type, amount, date, category, excludeId = '') {
             const reasons = [];
             if (!Number.isFinite(amount) || amount <= 0) {
@@ -3241,6 +3283,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             return reasons;
         }
 
+        // 金額異常チェックで警告が出た際に確認モーダルを開いて一時データを保持する
         function openAmountWarningModal(payload, reasons) {
             pendingExpensePayload = payload;
             const typeLabel = payload.type === 'income' ? '収入' : '支出';
@@ -3253,17 +3296,20 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             modal.classList.add('flex');
         }
 
+        // 金額確認モーダルを閉じる
         function closeAmountWarningModal() {
             const modal = document.getElementById('amountWarningModal');
             modal.classList.add('hidden');
             modal.classList.remove('flex');
         }
 
+        // 金額確認モーダルで「修正に戻る」を選んだ際に一時データを破棄して閉じる
         function cancelAmountWarning() {
             pendingExpensePayload = null;
             closeAmountWarningModal();
         }
 
+        // 金額確認モーダルで「このまま保存」を選んだ際に保留中の明細を確定保存する
         function confirmAmountWarning() {
             if (!pendingExpensePayload) {
                 closeAmountWarningModal();
@@ -3275,6 +3321,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             commitExpensePayload(payload);
         }
 
+        // 明細データ（新規追加または編集）を配列と学習ルールへ反映し、通常時は保存・一括編集時は未確定カウントする
         async function commitExpensePayload({ id, type, date, category, store, amount, paymentMethod, billing, memo, isPlanned, isExcluded, isVoiceInput }) {
             const prevExpenses = expenses.slice();
             const prevRules = { ...storeRules };
@@ -3335,6 +3382,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             showToast(id ? '更新しました' : '追加しました');
         }
 
+        // 追加・編集フォームの送信時に値を収集し、金額異常チェックを通して保存処理を呼び出す
         function saveExpense(event) {
             event.preventDefault();
             const id = document.getElementById('editId').value;
@@ -3360,6 +3408,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             commitExpensePayload(payload);
         }
 
+        // 対象月の奥さんへの請求対象明細をテキスト形式にまとめて請求レポートモーダルを開く
         function openSummaryModal() {
             const monthItems = expenses.filter(e => (e.date || '').startsWith(currentMonth) && !e.isPlanned && e.billing !== 'none');
             const claimTotal = monthItems.reduce((sum, e) => sum + getClaimAmount(e), 0);
@@ -3377,11 +3426,13 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             document.getElementById('summaryModal').classList.add('flex');
         }
 
+        // 請求レポートモーダルを閉じる
         function closeSummaryModal() {
             document.getElementById('summaryModal').classList.add('hidden');
             document.getElementById('summaryModal').classList.remove('flex');
         }
 
+        // 請求レポートのテキストをクリップボードへコピーする
         function copyReport() {
             const ta = document.getElementById('reportText');
             if (!ta) return;
@@ -3396,6 +3447,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             }
         }
 
+        // 文字列データをBlob化して指定ファイル名でブラウザダウンロードさせる共通ヘルパー
         function triggerDownload(content, filename, mimeType = 'application/json') {
             const blob = new Blob([content], { type: mimeType });
             const url = URL.createObjectURL(blob);
@@ -3408,6 +3460,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             URL.revokeObjectURL(url);
         }
 
+        // 現在の全データ（明細・学習ルール・目標金額）をバックアップJSONとしてダウンロードする
         function openExportModal() {
             const payload = JSON.stringify({
                 updatedAt: new Date().toISOString(),
@@ -3423,6 +3476,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
         // ==========================================
         // 月間支出目標設定モーダル関連
         // ==========================================
+        // 月間支出目標の設定モーダルを現在の目標金額をセットした状態で開く
         function openGoalModal() {
             const modal = document.getElementById('goalModal');
             const input = document.getElementById('inputMonthlyGoal');
@@ -3440,6 +3494,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             }
         }
 
+        // 月間支出目標の設定モーダルを閉じる
         function closeGoalModal() {
             const modal = document.getElementById('goalModal');
             if (modal) {
@@ -3448,6 +3503,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             }
         }
 
+        // 入力された月間支出目標金額を保存し、進捗グラフを再描画する
         async function saveMonthlyGoal() {
             const input = document.getElementById('inputMonthlyGoal');
             const raw = parseInt((input?.value || '0').trim(), 10);
@@ -3464,6 +3520,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             showToast(monthlyGoal > 0 ? `目標を ¥${monthlyGoal.toLocaleString()} に設定しました` : '目標を解除しました');
         }
 
+        // AIが提案した目標金額を目標設定の入力欄にセットする
         function applySuggestedGoal() {
             const input = document.getElementById('inputMonthlyGoal');
             if (input && lastSuggestedGoalAmount > 0) {
@@ -3472,6 +3529,7 @@ ${currentAmount ? `現在の金額入力: ${currentAmount}円（複数商品が�
             }
         }
 
+        // 直近6ヶ月の実績からGemini AIに最適な月間支出目標額の提案・現在目標の診断を依頼する
         async function suggestGoalWithAi() {
             const box = document.getElementById('aiGoalSuggestionBox');
             const textEl = document.getElementById('aiGoalSuggestionText');
@@ -3635,6 +3693,7 @@ ${catSummary}
         // ==========================================
         // 年間評価レポートモーダル関連
         // ==========================================
+        // 年間評価レポートモーダルを現在の表示年（currentMonthの年）で開く
         function openAnnualReportModal() {
             annualReportYear = parseInt((currentMonth || new Date().toISOString().slice(0, 4)).slice(0, 4), 10);
             const aiBox = document.getElementById('annualAiResultBox');
@@ -3650,6 +3709,7 @@ ${catSummary}
             renderAnnualReport();
         }
 
+        // 年間評価レポートモーダルを閉じる
         function closeAnnualReportModal() {
             const modal = document.getElementById('annualReportModal');
             if (modal) {
@@ -3658,6 +3718,7 @@ ${catSummary}
             }
         }
 
+        // 年間レポートの対象年を前後に切り替え、AI評価エリアをリセットして再描画する
         function changeAnnualYear(delta) {
             annualReportYear += delta;
             const aiBox = document.getElementById('annualAiResultBox');
@@ -3668,6 +3729,7 @@ ${catSummary}
             renderAnnualReport();
         }
 
+        // 対象年の年間サマリー・月別推移SVG棒グラフ・年間カテゴリ別内訳を描画する
         function renderAnnualReport() {
             const yearStr = String(annualReportYear);
             const yearLabel = document.getElementById('annualYearLabel');
@@ -3780,66 +3842,40 @@ ${catSummary}
                     </div>`;
             }
 
-            // 年間カテゴリ別内訳（月次と同じ3色積み上げバー＋凡例仕様）
-            const catMap = {};
-            actualExpenseItems.forEach(e => {
-                const c = normalizeExpenseCategory(e.category);
-                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
-                const claim = getClaimAmount(e);
-                catMap[c].self += Math.max(0, e.amount - claim);
-                catMap[c].gross += e.amount;
-                catMap[c].count += 1;
-            });
-            plannedItems.forEach(e => {
-                const c = normalizeExpenseCategory(e.category);
-                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
-                catMap[c].planned += e.amount;
-            });
-
-            const cats = Object.entries(catMap).sort((a, b) => (b[1].self + b[1].planned) - (a[1].self + a[1].planned));
-            const allTotalWithPlanned = annualGross + annualPlanned;
-            const catEl = document.getElementById('annualCategoryList');
-            if (catEl) {
-                if (cats.length === 0) {
-                    catEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">${yearStr}年の支出データはありません</p>`;
+            // 年間カテゴリ別内訳の描画
+            const catListEl = document.getElementById('annualCategoryList');
+            if (catListEl) {
+                const catMap = {};
+                actualExpenseItems.forEach(e => {
+                    const c = normalizeExpenseCategory(e.category);
+                    if (!catMap[c]) catMap[c] = { self: 0, count: 0 };
+                    catMap[c].self += Math.max(0, e.amount - getClaimAmount(e));
+                    catMap[c].count += 1;
+                });
+                const entries = Object.entries(catMap).sort((a, b) => b[1].self - a[1].self);
+                if (entries.length === 0) {
+                    catListEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">${yearStr}年の支出データはありません</p>`;
                 } else {
-                    const legendHtml = `
-                        <div class="flex items-center justify-end gap-2.5 text-[9px] text-slate-500 pb-1">
-                            <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-blue-500"></span>実質負担</span>
-                            <span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-slate-300"></span>請求分</span>
-                            ${annualPlanned > 0 ? '<span class="flex items-center gap-1"><span class="inline-block w-2 h-2 rounded-sm bg-amber-400"></span>見込み</span>' : ''}
-                        </div>`;
-                    const rowsHtml = cats.map(([name, d]) => {
-                        const catTotal = d.gross + d.planned;
-                        const sharePct = allTotalWithPlanned > 0 ? Math.round((catTotal / allTotalWithPlanned) * 100) : 0;
-                        const claimPart = Math.max(0, d.gross - d.self);
-                        const selfBarW = allTotalWithPlanned > 0 ? (d.self / allTotalWithPlanned) * 100 : 0;
-                        const claimBarW = allTotalWithPlanned > 0 ? (claimPart / allTotalWithPlanned) * 100 : 0;
-                        const plannedBarW = allTotalWithPlanned > 0 ? (d.planned / allTotalWithPlanned) * 100 : 0;
-                        const subParts = [`総支出 ¥${d.gross.toLocaleString()}`];
-                        if (activeMonths > 0) subParts.push(`月平均 ¥${Math.round(d.self / activeMonths).toLocaleString()}`);
-                        if (d.planned > 0) subParts.push(`<span class="text-amber-600 font-semibold">＋見込み ¥${d.planned.toLocaleString()}</span>`);
+                    catListEl.innerHTML = entries.map(([name, d]) => {
+                        const pct = annualSelf > 0 ? Math.round((d.self / annualSelf) * 100) : 0;
+                        const catAvg = activeMonths > 0 ? Math.round(d.self / activeMonths) : 0;
                         return `
-                            <div>
-                                <div class="flex justify-between items-baseline text-xs mb-0.5">
-                                    <span class="font-semibold text-slate-700">${name} <span class="text-[10px] text-slate-400">${sharePct}% (${d.count}件)</span></span>
+                            <div class="bg-slate-50 rounded-xl px-3 py-2 border border-slate-100 space-y-1">
+                                <div class="flex justify-between items-baseline text-xs">
+                                    <span class="font-semibold text-slate-700">${name} <span class="text-[10px] text-slate-400">${pct}% (${d.count}件)</span></span>
                                     <span class="font-bold text-slate-800">¥${d.self.toLocaleString()}</span>
                                 </div>
-                                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden flex mb-0.5">
-                                    <div class="bg-blue-500 h-2" style="width:${selfBarW}%"></div>
-                                    <div class="bg-slate-300 h-2" style="width:${claimBarW}%"></div>
-                                    <div class="bg-amber-400 h-2" style="width:${plannedBarW}%"></div>
+                                <div class="w-full bg-slate-200/70 rounded-full h-1.5 overflow-hidden">
+                                    <div class="bg-indigo-500 h-1.5 rounded-full" style="width:${pct}%"></div>
                                 </div>
-                                <div class="flex justify-end items-center text-[10px] text-slate-400 gap-1.5">
-                                    ${subParts.join(' ')}
-                                </div>
+                                <div class="text-right text-[10px] text-slate-400">月平均 ¥${catAvg.toLocaleString()}</div>
                             </div>`;
                     }).join('');
-                    catEl.innerHTML = legendHtml + rowsHtml;
                 }
             }
         }
 
+        // 音声入力ボタンの見た目と録音中フラグを初期状態に戻す
         function resetVoiceButtonUI() {
             isVoiceRecording = false;
             const btn = document.getElementById('voiceInputBtn');
@@ -3851,6 +3887,7 @@ ${catSummary}
         let speechRecognition = null;
         let isVoiceRecording = false;
 
+        // 音声入力モーダルを初期状態で開く
         function openVoiceInputModal() {
             const modal = document.getElementById('voiceInputModal');
             if (!modal) return;
@@ -3859,6 +3896,7 @@ ${catSummary}
             modal.classList.add('flex');
         }
 
+        // 録音を停止して音声入力モーダルを閉じる
         function closeVoiceInputModal() {
             stopVoiceRecording();
             const modal = document.getElementById('voiceInputModal');
@@ -3867,11 +3905,13 @@ ${catSummary}
             modal.classList.remove('flex');
         }
 
+        // 音声文字起こしのテキスト欄を空にする
         function clearVoiceTranscript() {
             const ta = document.getElementById('voiceTranscriptInput');
             if (ta) ta.value = '';
         }
 
+        // Web Speech APIで日本語の音声認識を開始し、結果をリアルタイムでテキスト欄へ追記する
         function startVoiceRecording(event) {
             if (event) event.preventDefault();
             if (isVoiceRecording) return;
@@ -3889,29 +3929,34 @@ ${catSummary}
                 speechRecognition.continuous = true;
 
                 const ta = document.getElementById('voiceTranscriptInput');
-                const baseText = (ta?.value || '').trim();
+                const baseText = ta ? ta.value.trim() : '';
+
+                speechRecognition.onstart = () => {
+                    isVoiceRecording = true;
+                    const btn = document.getElementById('voiceInputBtn');
+                    const label = document.getElementById('voiceInputLabel');
+                    if (btn) btn.classList.add('ring-4', 'ring-fuchsia-300', 'scale-[0.98]');
+                    if (label) label.textContent = '聞き取り中...（離すと停止）';
+                };
 
                 speechRecognition.onresult = (e) => {
-                    let finalText = '';
-                    let interimText = '';
+                    let finalTranscript = '';
+                    let interimTranscript = '';
                     for (let i = 0; i < e.results.length; i++) {
-                        const transcript = e.results[i][0].transcript;
+                        const text = e.results[i][0].transcript;
                         if (e.results[i].isFinal) {
-                            finalText += transcript;
+                            finalTranscript += text;
                         } else {
-                            interimText += transcript;
+                            interimTranscript += text;
                         }
                     }
                     if (ta) {
-                        ta.value = [baseText, (finalText + interimText).trim()].filter(Boolean).join(' ');
+                        ta.value = [baseText, finalTranscript, interimTranscript].filter(Boolean).join(' ');
                     }
                 };
 
                 speechRecognition.onerror = (e) => {
-                    console.error('音声認識エラー:', e);
-                    if (e.error !== 'aborted' && e.error !== 'no-speech') {
-                        showToast('音声認識に失敗しました。マイクの許可をご確認ください', 3000);
-                    }
+                    console.warn('音声認識エラー:', e.error);
                     resetVoiceButtonUI();
                 };
 
@@ -3919,20 +3964,14 @@ ${catSummary}
                     resetVoiceButtonUI();
                 };
 
-                isVoiceRecording = true;
-                const btn = document.getElementById('voiceInputBtn');
-                const label = document.getElementById('voiceInputLabel');
-                if (btn) btn.classList.add('ring-4', 'ring-fuchsia-300', 'scale-[0.98]');
-                if (label) label.textContent = '話しています...（離すと停止）';
-
                 speechRecognition.start();
             } catch (err) {
                 console.error('音声認識開始エラー:', err);
-                showToast('音声認識を開始できませんでした', 3000);
                 resetVoiceButtonUI();
             }
         }
 
+        // 実行中の音声認識を停止し、ボタンUIを初期状態へ戻す
         function stopVoiceRecording(event) {
             if (event) event.preventDefault();
             if (speechRecognition && isVoiceRecording) {
@@ -3945,6 +3984,7 @@ ${catSummary}
             resetVoiceButtonUI();
         }
 
+        // 文字起こしテキストをGemini AIで解析し、手動追加モーダルの各入力欄へ自動反映する
         async function applyVoiceTextToAddModal() {
             const ta = document.getElementById('voiceTranscriptInput');
             const transcript = (ta?.value || '').trim();
@@ -4059,6 +4099,7 @@ ${catSummary}
         // ==========================================
         // 起動時・登録時のJSON読み込みガード処理
         // ==========================================
+        // AI家計分析レポートモーダルを開き、分析を実行する
         function openAiAnalysisModal() {
             const modal = document.getElementById('aiAnalysisModal');
             document.getElementById('aiAnalysisMonthBadge').textContent = formatMonthLabel(currentMonth);
@@ -4067,346 +4108,50 @@ ${catSummary}
             runAiAnalysis();
         }
 
+        // AI家計分析レポートモーダルを閉じる
         function closeAiAnalysisModal() {
             const modal = document.getElementById('aiAnalysisModal');
             modal.classList.add('hidden');
             modal.classList.remove('flex');
         }
 
-        // ==========================================
-        // 編集モード：AI見直し機能（提案モーダル）
-        // ==========================================
-        function openAiReviewModal() {
-            if (!isBulkEditMode) {
-                showToast('編集モード中のみ利用できます');
-                return;
-            }
-            const modal = document.getElementById('aiReviewModal');
-            const badge = document.getElementById('aiReviewMonthBadge');
-            if (badge) badge.textContent = formatMonthLabel(currentMonth);
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            runAiReview();
-        }
-
-        function closeAiReviewModal() {
-            const modal = document.getElementById('aiReviewModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        async function runAiReview() {
-            const contentEl = document.getElementById('aiReviewContent');
-            const applyBtn = document.getElementById('btnApplyAiReview');
-            if (!contentEl) return;
-            if (applyBtn) applyBtn.disabled = true;
-            aiReviewSuggestions = [];
-
-            const monthItems = expenses.filter(e =>
-                (e.date || '').startsWith(currentMonth) &&
-                !bulkEditDeletedIds.has(e.id)
-            );
-
-            // 表示フィルターで絞り込んだ「見直し・提案の対象」
-            const targetItems = monthItems.filter(e => {
-                if (currentBillingFilter === 'excluded') return Boolean(e.isExcluded);
-                if (e.isExcluded) return false;
-                if (currentBillingFilter === 'all') return true;
-                if (currentBillingFilter === 'income') return e.type === 'income';
-                return e.type !== 'income' && (e.category || 'その他') === currentBillingFilter;
-            });
-
-            if (targetItems.length === 0) {
-                contentEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">${formatMonthLabel(currentMonth)}の現在のフィルター条件に一致する見直し対象明細がありません。</p>`;
-                return;
-            }
-
-            contentEl.innerHTML = `
-                <div class="flex flex-col items-center justify-center py-10 gap-3 text-slate-500">
-                    <div class="loader"></div>
-                    <p class="font-semibold text-xs">${formatMonthLabel(currentMonth)}の表示中データ（${targetItems.length}件）をAIが見直しています...</p>
-                </div>`;
-
-            // Suica利用有無は同月全体の明細から判定
-            const hasSuicaUsage = monthItems.some(e => e.type !== 'income' && !e.isExcluded && e.paymentMethod === 'Suica');
-
-            // 見直し・提案を出す対象（表示フィルター後）
-            const compactTargetItems = targetItems.map(e => ({
-                id: e.id,
-                date: e.date,
-                type: e.type || 'expense',
-                store: e.store || '',
-                originalStore: e.originalStore || '',
-                location: e.location || '',
-                amount: e.amount,
-                category: e.category || 'その他',
-                paymentMethod: e.paymentMethod || '',
-                billing: e.billing || 'none',
-                isExcluded: Boolean(e.isExcluded),
-                items: Array.isArray(e.items) ? e.items : []
-            }));
-
-            // 重複・二重計上の比較用（同月全体の最小限4項目のみ）
-            const referenceItems = monthItems
-                .filter(e => !e.isExcluded)
-                .map(e => ({
-                    date: e.date,
-                    amount: e.amount,
-                    store: e.store || '',
-                    paymentMethod: e.paymentMethod || ''
-                }));
-
-            // 見直し対象明細にヒットする店舗のルールだけを抽出（トークン削減）
-            const relevantStoreRules = {};
-            targetItems.forEach(e => {
-                const k = (e.store || '').trim().toLowerCase();
-                if (k && storeRules[k]) {
-                    relevantStoreRules[k] = storeRules[k];
-                }
-            });
-
-            const prompt = `以下は${formatMonthLabel(currentMonth)}の家計簿明細データです。
-【見直し対象明細】に含まれる id の明細のみを対象に、次の7つの観点で見直し、修正や確認が必要な提案のみをJSON配列で返してください（問題がない明細は含めないでください）。
-※【比較用データ（同月全体）】は重複・二重計上を確認するための参照専用です。比較用データにしかない明細への提案は出力しないでください。
-※1つの明細に対して複数の問題（例：カテゴリ誤分類と金額異常の両方など）がある場合は、省略せずすべて別々の提案オブジェクトとして配列に含めてください。
-
-【チェック観点】
-1. type="store": カタカナ・略称など分かりにくい店名を日本語の分かりやすい店名へ整形（元の明細名はそのまま維持される前提）。
-2. type="category": 店名（store / originalStore）・金額（amount）・場所（location）・品目（items）を総合的に見て誤分類されているカテゴリを修正（食費（自炊）, 外食・カフェ, 住居・光熱費, 通信・サブスク, 日用品, 交通費, 医療・美容, 娯楽・趣味, 交際費, 衣服・雑貨, 特別費, その他 のいずれか）。※電気・ガス会社が食費になっている等、一般的な常識と明らかに矛盾する場合は、storeRules にそう登録されていても誤分類として必ず修正提案する。
-3. type="billing": 過去のstoreRulesや一般的な傾向からズレている請求区分を修正（"none" / "half" / "full"）。
-4. type="exclude": 同月にSuica利用明細が存在する（hasSuicaUsage=${hasSuicaUsage}）場合、エポス等の「Suicaチャージ / モバイルSuica入金」でまだ isExcluded=false の明細を「集計から除外（二重計上防止）」にする提案。newValue は "true" にする。
-5. type="delete": 【比較用データ】と照合し、同日・同額（またはクレカ／銀行とレシート間で1〜2日以内の同額）で、店名・支払い方法から明らかに同一取引の二重計上と判断できるもの（片方のみ削除予定にする）。同じ日の別店舗・別取引（例：コンビニ2回など）は重複扱いにしない。
-6. type="split_notice": items（レシート品目）の中に現在のカテゴリと別カテゴリの品物が混ざっている場合（例：食費の中に洗剤・ティッシュ）、確認用として指摘する。
-7. type="amount_notice": 店名・カテゴリに対して金額が不自然に安い／高い（桁間違いの疑い。例：電気代が98円など）明細を、確認用として指摘する。
-
-【学習ルール（storeRules・対象店舗のみ抽出）】
-${JSON.stringify(relevantStoreRules, null, 2)}
-
-【見直し対象明細（表示フィルター後）】
-${JSON.stringify(compactTargetItems, null, 2)}
-
-【比較用データ（同月全体・参照専用）】
-${JSON.stringify(referenceItems, null, 2)}
-
-必ず以下のJSON配列のみで返してください：
-- id: 対象明細のid（必ず【見直し対象明細】に含まれるid）
-- type: "store" | "category" | "billing" | "exclude" | "delete" | "split_notice" | "amount_notice"
-- currentValue: 変更前の値（短い文字列）
-- newValue: 変更後の値（deleteは"削除予定"、excludeは"true"、split_noticeは分割候補の品目・カテゴリ、amount_noticeは確認メッセージ）
-- reason: 提案理由（日本語1行）`;
-
-            try {
-                const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || "";
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-                const response = await fetchWithRetry(apiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        systemInstruction: { parts: [{ text: AI_SKILL_RULES }] },
-                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                        generationConfig: {
-                            responseMimeType: "application/json",
-                            responseSchema: {
-                                type: "ARRAY",
-                                items: {
-                                    type: "OBJECT",
-                                    properties: {
-                                        id: { type: "STRING" },
-                                        type: { type: "STRING" },
-                                        currentValue: { type: "STRING" },
-                                        newValue: { type: "STRING" },
-                                        reason: { type: "STRING" }
-                                    },
-                                    required: ["id", "type", "newValue", "reason"]
-                                }
-                            }
-                        }
-                    })
-                });
-
-                if (!response.ok) throw new Error(`HTTPエラー: ${response.status}`);
-                const result = await response.json();
-                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!rawText) throw new Error('AIから有効な応答がありませんでした');
-                const parsed = JSON.parse(rawText);
-                const targetIdSet = new Set(targetItems.map(e => e.id));
-                aiReviewSuggestions = Array.isArray(parsed)
-                    ? parsed.filter(s => s && s.id && targetIdSet.has(s.id))
-                    : [];
-                renderAiReviewSuggestions();
-            } catch (err) {
-                console.error('AI見直しエラー:', err);
-                contentEl.innerHTML = `<p class="text-xs text-rose-600 text-center py-8">AI見直しに失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。</p>`;
-            }
-        }
-
-        function renderAiReviewSuggestions() {
-            const contentEl = document.getElementById('aiReviewContent');
-            const applyBtn = document.getElementById('btnApplyAiReview');
-            if (!contentEl) return;
-
-            if (aiReviewSuggestions.length === 0) {
-                contentEl.innerHTML = `
-                    <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 text-center space-y-1">
-                        <i class="fa-solid fa-circle-check text-emerald-500 text-2xl"></i>
-                        <p class="text-xs font-bold text-emerald-800">見直しが必要な項目は見つかりませんでした</p>
-                        <p class="text-[11px] text-emerald-600">店名・カテゴリ・重複・Suicaチャージともに問題なさそうです。</p>
-                    </div>`;
-                if (applyBtn) applyBtn.disabled = true;
-                return;
-            }
-
-            const typeMeta = {
-                store:         { label: '店名整形',   badge: 'bg-blue-50 text-blue-700 border-blue-200' },
-                category:      { label: 'カテゴリ',   badge: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-                billing:       { label: '請求区分',   badge: 'bg-amber-50 text-amber-800 border-amber-200' },
-                exclude:       { label: '集計除外',   badge: 'bg-slate-200 text-slate-700 border-slate-300' },
-                delete:        { label: '重複削除',   badge: 'bg-rose-50 text-rose-700 border-rose-200' },
-                split_notice:  { label: '分割候補',   badge: 'bg-violet-50 text-violet-700 border-violet-200' },
-                amount_notice: { label: '金額確認',   badge: 'bg-amber-50 text-amber-700 border-amber-300' }
-            };
-
-            const billingText = v => v === 'full' ? '全額請求' : v === 'half' ? '半額請求' : v === 'none' ? '請求しない' : v;
-            let selectableCount = 0;
-
-            contentEl.innerHTML = aiReviewSuggestions.map((s, idx) => {
-                const item = expenses.find(e => e.id === s.id);
-                if (!item) return '';
-                const meta = typeMeta[s.type] || { label: '提案', badge: 'bg-slate-100 text-slate-600 border-slate-200' };
-                const isNotice = s.type === 'split_notice' || s.type === 'amount_notice';
-                if (!isNotice) selectableCount++;
-
-                const curDisp = s.type === 'billing' ? billingText(s.currentValue || item.billing)
-                    : s.type === 'exclude' ? '集計対象'
-                    : (s.currentValue || '');
-                const newDisp = s.type === 'billing' ? billingText(s.newValue)
-                    : s.type === 'exclude' ? '集計除外（非表示）'
-                    : s.newValue;
-
-                return `
-                    <label class="block rounded-2xl p-3 border ${s.type === 'amount_notice' ? 'bg-amber-50/50 border-amber-200' : isNotice ? 'bg-violet-50/40 border-violet-200' : 'bg-slate-50 border-slate-200 cursor-pointer hover:bg-slate-100/70'} transition">
-                        <div class="flex items-start gap-2.5">
-                            ${isNotice
-                                ? `<i class="fa-solid ${s.type === 'amount_notice' ? 'fa-triangle-exclamation text-amber-500' : 'fa-circle-info text-violet-500'} mt-0.5 shrink-0"></i>`
-                                : `<input type="checkbox" class="ai-review-chk mt-0.5 rounded text-violet-600 focus:ring-violet-500 shrink-0" data-index="${idx}" checked onchange="updateAiReviewApplyButton()">`
-                            }
-                            <div class="min-w-0 flex-1 space-y-1">
-                                <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${meta.badge}">${meta.label}</span>
-                                    <span class="text-[10px] text-slate-400">${item.date || ''}</span>
-                                    <span class="text-xs font-bold text-slate-800 truncate">${item.store || ''}</span>
-                                    <span class="text-[10px] font-semibold text-slate-500 ml-auto">¥${(item.amount || 0).toLocaleString()}</span>
-                                </div>
-                                <p class="text-[11px] font-semibold text-slate-700">
-                                    ${isNotice
-                                        ? newDisp
-                                        : `${curDisp ? `<span class="text-slate-400 line-through">${curDisp}</span> → ` : ''}<span class="text-violet-700 font-bold">${newDisp}</span>`
-                                    }
-                                </p>
-                                <p class="text-[10px] text-slate-500">${s.reason || ''}</p>
-                            </div>
-                        </div>
-                    </label>`;
-            }).join('');
-
-            updateAiReviewApplyButton();
-        }
-
-        function updateAiReviewApplyButton() {
-            const applyBtn = document.getElementById('btnApplyAiReview');
-            if (!applyBtn) return;
-            const checkedCount = document.querySelectorAll('.ai-review-chk:checked').length;
-            applyBtn.disabled = checkedCount === 0;
-        }
-
-        function applyAiReviewSuggestions() {
-            const checks = Array.from(document.querySelectorAll('.ai-review-chk:checked'));
-            if (checks.length === 0) {
-                showToast('反映する提案を選択してください');
-                return;
-            }
-
-            let appliedCount = 0;
-            checks.forEach(chk => {
-                const idx = Number(chk.dataset.index);
-                const s = aiReviewSuggestions[idx];
-                if (!s) return;
-                const item = expenses.find(e => e.id === s.id);
-                if (!item) return;
-
-                if (s.type === 'store' && s.newValue) {
-                    item.originalStore = item.originalStore || item.store;
-                    item.store = s.newValue.trim();
-                    appliedCount++;
-                } else if (s.type === 'category' && s.newValue) {
-                    item.category = s.newValue.trim();
-                    saveStoreRule(item.store, item.category, item.billing, item.amount, item.items);
-                    appliedCount++;
-                } else if (s.type === 'billing' && ['none', 'half', 'full'].includes(s.newValue)) {
-                    item.billing = s.newValue;
-                    saveStoreRule(item.store, item.category, item.billing, item.amount, item.items);
-                    appliedCount++;
-                } else if (s.type === 'exclude') {
-                    item.isExcluded = true;
-                    item.billing = 'none';
-                    item.excludeReason = s.reason || 'Suicaチャージ二重計上防止';
-                    appliedCount++;
-                } else if (s.type === 'delete') {
-                    if (!bulkEditDeletedIds.has(item.id)) {
-                        bulkEditDeletedIds.add(item.id);
-                        appliedCount++;
-                    }
-                }
-            });
-
-            if (appliedCount > 0) {
-                bulkEditChangeCount += appliedCount;
-                updateBulkEditUI();
-                renderExpenses();
-            }
-            closeAiReviewModal();
-            showToast(`${appliedCount}件のAI提案を編集モードに反映しました（「確定」で保存）`, 3500);
-        }
-
+        // 当月の収支・過去3ヶ月比較・大分類バランスをGemini AIへ送り、家計分析レポートを生成する
         async function runAiAnalysis() {
             const contentEl = document.getElementById('aiAnalysisContent');
+            if (!contentEl) return;
+
+            const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
+            if (!apiKey) {
+                contentEl.textContent = '設定画面でGemini APIキーを設定してからお試しください。';
+                return;
+            }
+
             const [curY, curM] = currentMonth.split('-').map(Number);
             const now = new Date();
             const isThisMonth = now.getFullYear() === curY && (now.getMonth() + 1) === curM;
-            const isFutureMonth = new Date(curY, curM - 1, 1) > new Date(now.getFullYear(), now.getMonth(), 1);
-
-            // 未来の月は確定実績がないため分析しない
-            if (isFutureMonth) {
-                contentEl.textContent = `${formatMonthLabel(currentMonth)}は未来の月のため、AI分析は当月または過去の月でお試しください。`;
-                return;
-            }
-
-            const monthItems = expenses.filter(e => (e.date || '').startsWith(currentMonth));
-
-            if (monthItems.length === 0) {
-                contentEl.textContent = `${formatMonthLabel(currentMonth)}の明細がまだ登録されていません。データを登録してからもう一度お試しください。`;
-                return;
-            }
-
             const daysInMonth = new Date(curY, curM, 0).getDate();
             const elapsedDays = isThisMonth ? now.getDate() : daysInMonth;
-            const remainingDays = Math.max(0, daysInMonth - elapsedDays);
-            const progressPct = Math.round((elapsedDays / daysInMonth) * 100);
             const periodStatusText = isThisMonth
-                ? `当月・月中（${curM}/${elapsedDays}時点・${daysInMonth}日中${elapsedDays}日経過[${progressPct}%]・残り${remainingDays}日）`
+                ? `当月・進行中（${elapsedDays}日 / ${daysInMonth}日経過）`
                 : `過去の月（確定済み実績）`;
+
+            const monthItems = expenses.filter(e => (e.date || '').startsWith(currentMonth) && !e.isExcluded);
+            const incomeItems = monthItems.filter(e => e.type === 'income');
+            const expenseItems = monthItems.filter(e => e.type !== 'income');
+            const plannedItems = expenseItems.filter(e => e.isPlanned);
+            const actualExpenseItems = expenseItems.filter(e => !e.isPlanned);
+
+            if (actualExpenseItems.length === 0 && incomeItems.length === 0) {
+                contentEl.textContent = `${formatMonthLabel(currentMonth)}の明細データがありません。データを登録してからお試しください。`;
+                return;
+            }
 
             contentEl.innerHTML = `
                 <div class="flex flex-col items-center justify-center py-8 gap-3 text-slate-500">
                     <div class="loader"></div>
-                    <p class="font-semibold text-xs">${formatMonthLabel(currentMonth)}の収支・明細をAIが分析しています...</p>
+                    <p class="font-semibold text-xs">${formatMonthLabel(currentMonth)}の家計データをAIが分析しています...</p>
                 </div>`;
 
-            const incomeItems = monthItems.filter(e => e.type === 'income' && !e.isExcluded);
-            const expenseItems = monthItems.filter(e => e.type !== 'income' && !e.isExcluded);
-            const plannedItems = expenseItems.filter(e => e.isPlanned);
-            const actualExpenseItems = expenseItems.filter(e => !e.isPlanned);
             const incomeTotal = incomeItems.reduce((s, e) => s + e.amount, 0);
             const expenseTotal = actualExpenseItems.reduce((s, e) => s + e.amount, 0);
             const plannedTotal = plannedItems.reduce((s, e) => s + e.amount, 0);
@@ -4414,7 +4159,6 @@ ${JSON.stringify(referenceItems, null, 2)}
             const selfBurdenTotal = Math.max(0, expenseTotal - claimTotal);
             const balance = incomeTotal - selfBurdenTotal;
 
-            // 大分類（判断側のみで使用する括り）
             const CATEGORY_GROUPS = [
                 { name: '食費系', categories: ['食費（自炊）', '外食・カフェ'] },
                 { name: '生活固定費', categories: ['住居・光熱費', '通信・サブスク'] },
@@ -4423,10 +4167,9 @@ ${JSON.stringify(referenceItems, null, 2)}
                 { name: 'その他', categories: ['特別費', 'その他'] }
             ];
 
-            // 当月のカテゴリ別集計（実質自己負担・総支出・見込み・件数）
             const catMap = {};
             actualExpenseItems.forEach(e => {
-                const c = e.category || 'その他';
+                const c = normalizeExpenseCategory(e.category);
                 if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
                 const claim = getClaimAmount(e);
                 catMap[c].self += Math.max(0, e.amount - claim);
@@ -4434,12 +4177,11 @@ ${JSON.stringify(referenceItems, null, 2)}
                 catMap[c].count += 1;
             });
             plannedItems.forEach(e => {
-                const c = e.category || 'その他';
+                const c = normalizeExpenseCategory(e.category);
                 if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
                 catMap[c].planned += e.amount;
             });
 
-            // 過去3ヶ月のカテゴリ別実績を集計（実質自己負担額ベース）
             const pastMonths = [1, 2, 3].map(offset => {
                 const d = new Date(curY, curM - 1 - offset, 1);
                 return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -4450,14 +4192,13 @@ ${JSON.stringify(referenceItems, null, 2)}
                 if (e.type === 'income' || e.isExcluded || e.isPlanned) return;
                 const ym = (e.date || '').slice(0, 7);
                 if (!pastMonths.includes(ym)) return;
-                const c = e.category || 'その他';
+                const c = normalizeExpenseCategory(e.category);
                 const selfVal = Math.max(0, e.amount - getClaimAmount(e));
                 pastCatTotal[c] = (pastCatTotal[c] || 0) + selfVal;
                 if (!pastCatMonthSet[c]) pastCatMonthSet[c] = new Set();
                 if (selfVal > 0) pastCatMonthSet[c].add(ym);
             });
 
-            // 大分類ごとの集計サマリー
             const groupSummary = CATEGORY_GROUPS.map(g => {
                 let gSelf = 0, gGross = 0, gPlanned = 0;
                 g.categories.forEach(c => {
@@ -4471,7 +4212,6 @@ ${JSON.stringify(referenceItems, null, 2)}
                 return `・${g.name}: 実質¥${gSelf.toLocaleString()}（${pct}%） / 総支出¥${gGross.toLocaleString()}${gPlanned > 0 ? ` / 見込み+¥${gPlanned.toLocaleString()}` : ''}`;
             }).join('\n');
 
-            // カテゴリ別集計＋過去3ヶ月平均との比較
             const catSummary = Object.entries(catMap)
                 .sort((a, b) => (b[1].self + b[1].planned) - (a[1].self + a[1].planned))
                 .map(([c, d]) => {
@@ -4489,7 +4229,7 @@ ${JSON.stringify(referenceItems, null, 2)}
             const topItems = [...actualExpenseItems]
                 .sort((a, b) => b.amount - a.amount)
                 .slice(0, 15)
-                .map(e => `・${e.date} [${e.category}/${e.paymentMethod || '不明'}] ${e.store}: ¥${e.amount.toLocaleString()}${e.billing !== 'none' ? ` (請求:${e.billing === 'full' ? '全額' : '半額'})` : ''}`)
+                .map(e => `・${e.date} [${normalizeExpenseCategory(e.category)}/${e.paymentMethod || '不明'}] ${e.store}: ¥${e.amount.toLocaleString()}${e.billing !== 'none' ? ` (請求:${e.billing === 'full' ? '全額' : '半額'})` : ''}`)
                 .join('\n');
 
             const prompt = `あなたは親切で頼れる日本の家計ファイナンシャルプランナーです。
@@ -4517,22 +4257,133 @@ ${catSummary || 'なし'}
 【主な支出明細（金額上位）】
 ${topItems || 'なし'}
 
-【判定のルール】
-・請求分を差し引いた「実質自己負担額」を基準に判断すること（例：全額請求で実質¥0なら問題なし）。
-・${isThisMonth
-    ? '現在は「月中」であるため、食費・外食などの変動費は経過日数に対するペースや月末着地見込みで評価すること。住居・光熱費や通信・サブスクなどの固定費は月初にまとめて計上されやすいため、現時点で比率が高くても過度に厳しく指摘しないこと。'
-    : '現在は「過去の月（確定済み）」であるため、月全体の確定実績として振り返り、「改善アクション」は来月以降に向けた改善策として提案すること。'}
-・過去3ヶ月の実績を必ず考慮すること。例えば当月が高めでも「過去3ヶ月で支出なし」など数ヶ月に1回の一時的なまとめ買い（衣服・特別費・家電など）であれば「▲要見直し」ではなく「△やや注目（一時的な支出の可能性）」と穏やかに評価すること。
-・毎月継続的に発生していて過去3ヶ月平均を大きく上回るカテゴリや、全体比率が大きいカテゴリは「▲要見直し」とすること。
-
 【出力してほしい内容】
 1. 【今月の総評】収支バランスや目標ペースのひとこと評価
 2. 【大分類のバランス】5つの大分類の構成と、膨らみやすい大分類の指摘
-3. 【カテゴリ別・改善判定】「△やや注目」「▲要見直し」に該当するカテゴリのみを1行ずつ理由つきで出力すること。「問題なし」のカテゴリは絶対に出力しないこと（該当がなければ「特に見直しが必要なカテゴリはありません」の1行のみ）。
-4. 【${isThisMonth ? '今すぐできる改善アクション' : '来月以降に向けた改善アクション'}】要見直しカテゴリを中心に、優先度の高い具体的なアクションを2〜3個`;
+3. 【カテゴリ別・改善判定】「△やや注目」「▲要見直し」に該当するカテゴリのみを1行ずつ理由つきで出力すること。
+4. 【${isThisMonth ? '今すぐできる改善アクション' : '来月以降に向けた改善アクション'}】優先度の高い具体的なアクションを2〜3個`;
 
             try {
-                const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        systemInstruction: { parts: [{ text: getSystemInstruction() }] },
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        generationConfig: { maxOutputTokens: 8192 }
+                    })
+                });
+                if (!response || !response.ok) {
+                    const errText = response ? await response.text().catch(() => '') : '';
+                    throw new Error(`HTTP ${response?.status || '不明'} ${errText.slice(0, 120)}`);
+                }
+                const result = await response.json();
+                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!text) throw new Error('AIから有効な応答がありませんでした');
+                contentEl.textContent = text.trim();
+            } catch (err) {
+                console.error('AI家計分析エラー:', err);
+                contentEl.textContent = `AI分析に失敗しました。（${err?.message || '通信エラー'}）`;
+            }
+        }
+
+        // ==========================================
+        // 編集モード：AI見直し機能（提案モーダル）
+        // ==========================================
+        // 一括編集モード専用のAI見直し提案モーダルを開き、チェックを実行する
+        function openAiReviewModal() {
+            if (!isBulkEditMode) {
+                showToast('編集モード中のみ利用できます');
+                return;
+            }
+            const modal = document.getElementById('aiReviewModal');
+            const badge = document.getElementById('aiReviewMonthBadge');
+            if (badge) badge.textContent = formatMonthLabel(currentMonth);
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            runAiReview();
+        }
+
+        // AI見直し提案モーダルを閉じる
+        function closeAiReviewModal() {
+            const modal = document.getElementById('aiReviewModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // 現在表示フィルターに該当する当月明細をGemini AIで点検し、カテゴリや請求区分の修正提案を取得する
+        async function runAiReview() {
+            const contentEl = document.getElementById('aiReviewContent');
+            const applyBtn = document.getElementById('btnApplyAiReview');
+            if (!contentEl) return;
+            if (applyBtn) applyBtn.disabled = true;
+            aiReviewSuggestions = [];
+
+            const monthItems = expenses.filter(e =>
+                (e.date || '').startsWith(currentMonth) &&
+                !bulkEditDeletedIds.has(e.id)
+            );
+
+            // 表示フィルターで絞り込んだ「見直し・提案の対象」
+            const targetItems = monthItems.filter(e => {
+                if (currentBillingFilter === 'excluded') return Boolean(e.isExcluded);
+                if (e.isExcluded) return false;
+                if (currentBillingFilter === 'all') return true;
+                if (currentBillingFilter === 'income') return e.type === 'income';
+                return e.type !== 'income' && (e.category || 'その他') === currentBillingFilter;
+            });
+
+            if (targetItems.length === 0) {
+                contentEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">${formatMonthLabel(currentMonth)}の現在のフィルター条件に一致する見直し対象明細がありません。</p>`;
+                return;
+            }
+
+            const apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
+            if (!apiKey) {
+                contentEl.innerHTML = `<p class="text-xs text-amber-700 text-center py-8">設定画面でGemini APIキーを設定してからお試しください。</p>`;
+                return;
+            }
+
+            contentEl.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-8 gap-3 text-slate-500">
+                    <div class="loader"></div>
+                    <p class="font-semibold text-xs">${formatMonthLabel(currentMonth)}の明細を見直しています...</p>
+                </div>`;
+
+            const itemsPayload = targetItems.map(e => ({
+                id: e.id,
+                date: e.date,
+                store: e.store,
+                amount: e.amount,
+                paymentMethod: e.paymentMethod || '不明',
+                currentCategory: normalizeExpenseCategory(e.category),
+                currentBilling: e.billing || 'none',
+                memo: e.memo || ''
+            }));
+
+            const prompt = `あなたは日本の家計簿データの品質チェックアシスタントです。
+以下の${formatMonthLabel(currentMonth)}の支出明細リストを見て、カテゴリ分類（currentCategory）や請求区分（currentBilling）が不自然・改善の余地がある明細だけを抽出して修正提案をJSON配列で返してください。
+問題がない明細は出力しないでください（変更提案が1件もなければ空配列 [] を返してください）。
+
+【対象明細】
+${JSON.stringify(itemsPayload, null, 2)}
+
+【標準12カテゴリ】
+${EXPENSE_CATEGORIES.join(', ')}
+
+【請求区分（billing）】
+- "none"（請求しない）
+- "half"（半額請求）
+- "full"（全額請求）
+
+必ず以下のJSON配列のみで返してください：
+- id: 対象明細のid
+- category: 変更後のカテゴリ（変更不要なら現在と同じ）
+- billing: 変更後の請求区分（変更不要なら現在と同じ）
+- reason: 提案の短い理由`;
+
+            try {
                 const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
                 const response = await fetchWithRetry(apiUrl, {
@@ -4540,21 +4391,117 @@ ${topItems || 'なし'}
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         systemInstruction: { parts: [{ text: getSystemInstruction() }] },
-                        contents: [{ role: 'user', parts: [{ text: prompt }] }]
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            maxOutputTokens: 8192,
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        id: { type: "STRING" },
+                                        category: { type: "STRING" },
+                                        billing: { type: "STRING" },
+                                        reason: { type: "STRING" }
+                                    },
+                                    required: ["id", "reason"]
+                                }
+                            }
+                        }
                     })
                 });
 
-                if (!response.ok) throw new Error(`HTTPエラー: ${response.status}`);
+                if (!response || !response.ok) {
+                    const errText = response ? await response.text().catch(() => '') : '';
+                    throw new Error(`HTTP ${response?.status || '不明'} ${errText.slice(0, 120)}`);
+                }
                 const result = await response.json();
-                const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!text) throw new Error('AIから有効な応答がありませんでした');
-                contentEl.textContent = text.trim();
+                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) throw new Error('AIから有効な応答がありませんでした');
+                const parsed = JSON.parse(rawText);
+                const targetIdSet = new Set(targetItems.map(e => e.id));
+                aiReviewSuggestions = Array.isArray(parsed)
+                    ? parsed.filter(s => s && s.id && targetIdSet.has(s.id))
+                    : [];
+                renderAiReviewSuggestions();
             } catch (err) {
-                console.error('AI分析エラー:', err);
-                contentEl.textContent = 'AI分析に失敗しました。通信環境や設定画面のGemini APIキーをご確認ください。';
+                console.error('AI見直しエラー:', err);
+                contentEl.innerHTML = `<p class="text-xs text-rose-600 text-center py-8 leading-relaxed">AI見直しに失敗しました。<br><span class="text-[10px] text-slate-500">${err?.message || '通信エラー'}</span></p>`;
             }
         }
 
+        // AIから取得した見直し提案をチェックボックス付きカードとしてモーダル内に描画する
+        function renderAiReviewSuggestions() {
+            const contentEl = document.getElementById('aiReviewContent');
+            const applyBtn = document.getElementById('btnApplyAiReview');
+            if (!contentEl) return;
+
+            if (!Array.isArray(aiReviewSuggestions) || aiReviewSuggestions.length === 0) {
+                contentEl.innerHTML = `<p class="text-xs text-emerald-700 text-center py-8 bg-emerald-50 rounded-xl border border-emerald-100">特に修正が必要な明細は見つかりませんでした。</p>`;
+                if (applyBtn) applyBtn.disabled = true;
+                return;
+            }
+
+            const billingLabel = b => b === 'full' ? '全額請求' : b === 'half' ? '半額請求' : '請求しない';
+            contentEl.innerHTML = aiReviewSuggestions.map((s, idx) => {
+                const item = expenses.find(e => e.id === s.id);
+                if (!item) return '';
+                const nextCat = s.category ? normalizeExpenseCategory(s.category) : normalizeExpenseCategory(item.category);
+                const nextBill = ['none', 'half', 'full'].includes(s.billing) ? s.billing : (item.billing || 'none');
+                return `
+                    <label class="block bg-slate-50 hover:bg-violet-50/40 rounded-xl p-3 border border-slate-200 cursor-pointer transition">
+                        <div class="flex items-start gap-2.5">
+                            <input type="checkbox" class="ai-review-chk mt-1 rounded text-violet-600 focus:ring-violet-500" data-index="${idx}" checked>
+                            <div class="min-w-0 flex-1 space-y-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="text-xs font-bold text-slate-800 truncate">${item.store || '不明'}</p>
+                                    <span class="text-[11px] font-bold text-slate-600 shrink-0">¥${(item.amount || 0).toLocaleString()}</span>
+                                </div>
+                                <p class="text-[10px] text-slate-500">
+                                    分類: <span class="font-semibold">${normalizeExpenseCategory(item.category)}</span> → <span class="font-bold text-violet-700">${nextCat}</span>
+                                    ／ 請求: <span class="font-semibold">${billingLabel(item.billing)}</span> → <span class="font-bold text-violet-700">${billingLabel(nextBill)}</span>
+                                </p>
+                                <p class="text-[10px] text-slate-600 leading-relaxed">${s.reason || ''}</p>
+                            </div>
+                        </div>
+                    </label>`;
+            }).join('');
+
+            if (applyBtn) applyBtn.disabled = false;
+        }
+
+        // チェックを入れたAI見直し提案をメモリ上の明細と学習ルールへ反映し、編集モードの未確定変更に加える
+        function applyAiReviewSuggestions() {
+            const checks = Array.from(document.querySelectorAll('.ai-review-chk:checked'));
+            if (checks.length === 0) {
+                showToast('反映する提案にチェックを入れてください');
+                return;
+            }
+            let appliedCount = 0;
+            checks.forEach(chk => {
+                const idx = parseInt(chk.getAttribute('data-index'), 10);
+                const s = aiReviewSuggestions[idx];
+                if (!s) return;
+                const item = expenses.find(e => e.id === s.id);
+                if (!item) return;
+                const nextCat = s.category ? normalizeExpenseCategory(s.category) : normalizeExpenseCategory(item.category);
+                const nextBill = ['none', 'half', 'full'].includes(s.billing) ? s.billing : (item.billing || 'none');
+                item.category = nextCat;
+                if (item.type !== 'income' && !item.isPlanned && !item.isExcluded) {
+                    item.billing = nextBill;
+                    saveStoreRule(item.store, item.category, item.billing, item.amount, item.items);
+                }
+                appliedCount++;
+                bulkEditChangeCount++;
+            });
+            closeAiReviewModal();
+            updateBulkEditUI();
+            renderExpenses();
+            showToast(`${appliedCount}件の提案を編集モードへ反映しました（「確定」で保存）`, 3500);
+        }
+
+        // 下部ナビゲーションの「収支・明細（list）」と「登録（register）」画面を切り替える（登録画面時は月バー非表示）
         function switchView(view) {
             const viewList = document.getElementById('view-list');
             const viewRegister = document.getElementById('view-register');
@@ -4583,6 +4530,7 @@ ${topItems || 'なし'}
         // ==========================================
         // 設定モーダル・APIキー・学習ルール・各種案内モーダル
         // ==========================================
+        // 保存済みの設定値（APIキー・クライアントID・AI追加指示）を反映して設定モーダルを開く
         function openSettingsModal() {
             const modal = document.getElementById('settingsModal');
             if (!modal) return;
@@ -4602,6 +4550,7 @@ ${topItems || 'なし'}
             modal.classList.add('flex');
         }
 
+        // 設定モーダルを閉じる
         function closeSettingsModal() {
             const modal = document.getElementById('settingsModal');
             if (!modal) return;
@@ -4609,6 +4558,7 @@ ${topItems || 'なし'}
             modal.classList.remove('flex');
         }
 
+        // 入力されたGemini APIキーをlocalStorageに保存してステータス表示を更新する
         function saveApiKey() {
             const key = (document.getElementById('inputApiKey')?.value || '').trim();
             if (!key) {
@@ -4620,6 +4570,7 @@ ${topItems || 'なし'}
             showToast('APIキーを保存しました');
         }
 
+        // localStorageからGemini APIキーを削除し、入力欄とステータス表示をリセットする
         function clearApiKey() {
             localStorage.removeItem(API_KEY_STORAGE_KEY);
             const input = document.getElementById('inputApiKey');
@@ -4628,6 +4579,7 @@ ${topItems || 'なし'}
             showToast('APIキーを削除しました');
         }
 
+        // APIキーとGoogleクライアントIDを設定引き継ぎ用JSONファイルとして書き出す
         function exportSettingsConfig() {
             const config = {
                 apiKey: localStorage.getItem(API_KEY_STORAGE_KEY) || '',
@@ -4638,10 +4590,12 @@ ${topItems || 'なし'}
             showToast('設定ファイルを書き出しました');
         }
 
+        // 設定JSONファイル読み込み用の隠しfile inputをクリックして開く
         function triggerImportSettingsConfig() {
             document.getElementById('importSettingsInput')?.click();
         }
 
+        // 選択された設定JSONファイルを読み込み、APIキーとクライアントIDを復元する
         function handleImportSettingsConfig(event) {
             const file = event.target.files?.[0];
             if (!file) return;
@@ -4670,6 +4624,7 @@ ${topItems || 'なし'}
             event.target.value = '';
         }
 
+        // 学習ルール一覧・削除モーダルを開く
         function openStoreRulesModal() {
             renderStoreRulesList();
             const modal = document.getElementById('storeRulesModal');
@@ -4678,6 +4633,7 @@ ${topItems || 'なし'}
             modal.classList.add('flex');
         }
 
+        // 学習ルール一覧・削除モーダルを閉じる
         function closeStoreRulesModal() {
             const modal = document.getElementById('storeRulesModal');
             if (!modal) return;
@@ -4685,6 +4641,7 @@ ${topItems || 'なし'}
             modal.classList.remove('flex');
         }
 
+        // 保存されているお店ごとの自動分類ルールを一覧描画する
         function renderStoreRulesList() {
             const listEl = document.getElementById('storeRulesList');
             if (!listEl) return;
@@ -4724,39 +4681,58 @@ ${topItems || 'なし'}
             listEl.innerHTML = htmlParts.join('');
         }
 
-        async function deleteStoreRule(key, index = -1) {
-            const prevRules = JSON.parse(JSON.stringify(storeRules || {}));
-            if (Array.isArray(storeRules[key]) && index >= 0) {
-                storeRules[key].splice(index, 1);
-                if (storeRules[key].length === 0) {
-                    delete storeRules[key];
-                }
-            } else {
+        // 指定した店名キー・インデックスの学習ルールを削除し、保存後に一覧を更新する
+        async function deleteStoreRule(key, idx) {
+            const raw = storeRules[key];
+            if (!raw) return;
+            const prevRules = JSON.parse(JSON.stringify(storeRules));
+            const list = Array.isArray(raw) ? [...raw] : [raw];
+            list.splice(idx, 1);
+            if (list.length === 0) {
                 delete storeRules[key];
+            } else {
+                storeRules[key] = list;
             }
             const saved = await saveToStorage();
             if (!saved) {
                 storeRules = prevRules;
                 return;
             }
+            updateFileStatusUI();
             renderStoreRulesList();
             showToast('学習ルールを削除しました');
         }
 
-        function openOauthGuideModal() {
-            const modal = document.getElementById('oauthGuideModal');
-            if (!modal) return;
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
+        // 読み込んだJSONテキストをパースし、明細・学習ルール・目標金額をアプリ状態へ反映して再描画する
+        function applyLoadedJson(text, fileName = '', handle = null) {
+            try {
+                const parsed = JSON.parse(text || '{}');
+                if (Array.isArray(parsed.expenses)) {
+                    expenses = parsed.expenses;
+                } else if (Array.isArray(parsed)) {
+                    expenses = parsed;
+                }
+                if (parsed.storeRules && typeof parsed.storeRules === 'object') {
+                    storeRules = normalizeStoreRules(parsed.storeRules);
+                }
+                if (Number.isFinite(Number(parsed.monthlyGoal))) {
+                    monthlyGoal = Math.max(0, Math.round(Number(parsed.monthlyGoal)));
+                }
+                linkedFileName = fileName || linkedFileName;
+                if (handle) linkedFileHandle = handle;
+                hasUnsavedChanges = false;
+                isDataLoadedFromJson = true;
+                updateFileStatusUI();
+                updateMonthHeaderUI();
+                renderExpenses();
+                showToast(`${linkedFileName || 'JSON'} を読み込みました（${expenses.length}件）`);
+            } catch (err) {
+                console.error('JSON解析エラー:', err);
+                showToast('JSONファイルの形式が正しくありません', 3500);
+            }
         }
 
-        function closeOauthGuideModal() {
-            const modal = document.getElementById('oauthGuideModal');
-            if (!modal) return;
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
+        // エポス・Suica・三菱UFJの明細一括取り込みモーダルを開く
         function openStatementImportModal() {
             const modal = document.getElementById('statementImportModal');
             if (!modal) return;
@@ -4764,6 +4740,7 @@ ${topItems || 'なし'}
             modal.classList.add('flex');
         }
 
+        // エポス・Suica・三菱UFJの明細一括取り込みモーダルを閉じる
         function closeStatementImportModal() {
             const modal = document.getElementById('statementImportModal');
             if (!modal) return;
@@ -4771,6 +4748,7 @@ ${topItems || 'なし'}
             modal.classList.remove('flex');
         }
 
+        // Googleドライブ保存手順案内モーダルを閉じる
         function closeGdriveGuideModal() {
             const modal = document.getElementById('gdriveGuideModal');
             if (!modal) return;
@@ -4778,50 +4756,23 @@ ${topItems || 'なし'}
             modal.classList.remove('flex');
         }
 
-        // ==========================================
-        // JSONファイル読み込み・Googleドライブ同期処理
-        // ==========================================
-        function applyLoadedJson(jsonText, fileName, handle = null) {
-            try {
-                const parsed = JSON.parse(jsonText);
-                if (Array.isArray(parsed)) {
-                    expenses = parsed;
-                } else if (parsed && typeof parsed === 'object') {
-                    expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
-                    storeRules = normalizeStoreRules(parsed.storeRules);
-                    monthlyGoal = Number(parsed.monthlyGoal) > 0 ? Number(parsed.monthlyGoal) : 0;
-                } else {
-                    throw new Error('JSONの形式が不正です');
-                }
-
-                linkedFileName = fileName || linkedFileName;
-                linkedFileHandle = handle;
-                hasUnsavedChanges = false;
-                isDataLoadedFromJson = true;
-
-                const hasCurrentMonthData = expenses.some(e => (e.date || '').startsWith(currentMonth));
-                if (!hasCurrentMonthData && expenses.length > 0) {
-                    const latestDate = expenses
-                        .map(e => e.date || '')
-                        .filter(d => d.length >= 7)
-                        .sort()
-                        .pop();
-                    if (latestDate) {
-                        currentMonth = latestDate.slice(0, 7);
-                    }
-                }
-
-                updateFileStatusUI();
-                updateMonthHeaderUI();
-                renderExpenses();
-                switchView('list');
-                showToast(`${fileName || 'JSON'} を読み込みました（${expenses.length}件）`);
-            } catch (err) {
-                console.error('JSON読み込みエラー:', err);
-                showToast('JSONファイルの形式が正しくありません', 3000);
-            }
+        // Google OAuth クライアントIDの取得手順モーダルを開く
+        function openOauthGuideModal() {
+            const modal = document.getElementById('oauthGuideModal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
         }
 
+        // Google OAuth クライアントIDの取得手順モーダルを閉じる
+        function closeOauthGuideModal() {
+            const modal = document.getElementById('oauthGuideModal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // 既存のローカルJSONファイルをFile System Access API（非対応時はinput）で開いて紐づける
         async function linkExistingDataFile() {
             if (window.showOpenFilePicker) {
                 try {
@@ -4846,6 +4797,7 @@ ${topItems || 'なし'}
             }
         }
 
+        // File System Access API非対応ブラウザで選択されたローカルJSONファイルを読み込む
         function handleFallbackFileSelect(event) {
             const file = event.target.files?.[0];
             if (!file) return;
@@ -4860,6 +4812,7 @@ ${topItems || 'なし'}
             event.target.value = '';
         }
 
+        // 新規データJSONファイルを作成する（非対応ブラウザの場合は手順案内モーダルを表示）
         function createNewDataFile() {
             const modal = document.getElementById('gdriveGuideModal');
             if (modal && !window.showSaveFilePicker) {
@@ -4870,6 +4823,7 @@ ${topItems || 'なし'}
             executeCreateNewDataFile();
         }
 
+        // 現在のデータを新規JSONファイルとして保存またはダウンロードする
         async function executeCreateNewDataFile() {
             closeGdriveGuideModal();
             const payload = JSON.stringify({
@@ -4908,7 +4862,7 @@ ${topItems || 'なし'}
             }
         }
 
-        // ローカルJSONファイルに現在のデータを保存（PCは上書き、iPhone等はダウンロード）
+        // ローカルJSONファイルに現在のデータを保存する（PCは上書き、iPhone等はダウンロード）
         async function saveDataToJsonFile(isAuto = false) {
             const payload = JSON.stringify({
                 updatedAt: new Date().toISOString(),
@@ -4947,6 +4901,7 @@ ${topItems || 'なし'}
             showToast(`${fileName} を保存（ダウンロード）しました`);
         }
 
+        // Google OAuth2でログインし、アクセストークン取得後にGoogleドライブと同期する
         function signInGoogleDrive() {
             const clientId = (document.getElementById('inputGdriveClientId')?.value || localStorage.getItem(GDRIVE_CLIENT_ID_KEY) || '').trim();
             if (!clientId) {
@@ -4985,6 +4940,7 @@ ${topItems || 'なし'}
             tokenClient.requestAccessToken();
         }
 
+        // Googleドライブ連携を切断し、認証状態とUIをリセットしてログインゲートへ戻る
         function signOutGoogleDrive() {
             gdriveAccessToken = null;
             gdriveFileId = null;
@@ -5003,6 +4959,7 @@ ${topItems || 'なし'}
             showToast('Googleドライブ同期を切断しました');
         }
 
+        // Googleドライブ上で smart_kakeibo_data.json を検索し、なければ新規作成してファイルIDを返す
         async function findOrCreateGdriveFile() {
             const q = encodeURIComponent(`name = '${GDRIVE_FILE_NAME}' and trashed = false`);
             const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=1`, {
@@ -5037,6 +4994,7 @@ ${topItems || 'なし'}
             return { id: created.id, isNew: true };
         }
 
+        // Googleドライブから最新のJSONデータを取得してアプリへ反映する
         async function syncFromGoogleDrive(isSilent = false) {
             const errBanner = document.getElementById('gdriveSyncErrorBanner');
             try {
@@ -5071,6 +5029,7 @@ ${topItems || 'なし'}
             }
         }
 
+        // 現在の家計簿データ・学習ルール・目標金額をGoogleドライブ上の既存ファイルへPATCH上書き保存する
         async function uploadToGoogleDrive() {
             if (!gdriveAccessToken || !gdriveFileId) return;
             const payload = JSON.stringify({
@@ -5094,6 +5053,7 @@ ${topItems || 'なし'}
             }
         }
 
+        // アプリ起動時に保存済み設定を復元し、画面初期描画とGoogleドライブのサイレント再接続を試みる
         function initApp() {
             const savedKey = localStorage.getItem(API_KEY_STORAGE_KEY) || '';
             const savedClientId = localStorage.getItem(GDRIVE_CLIENT_ID_KEY) || '';
