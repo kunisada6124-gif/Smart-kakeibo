@@ -2323,6 +2323,37 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
             return EXPENSE_CATEGORIES.includes(c) ? c : 'その他';
         }
 
+        // 一括編集バーの表示・ボタン状態を更新（startBulkEdit / cancelBulkEdit / commitBulkEdit / initApp から呼び出し）
+        function updateBulkEditUI() {
+            const statusEl = document.getElementById('bulkEditStatusText');
+            const startBtn = document.getElementById('btnStartBulkEdit');
+            const aiReviewBtn = document.getElementById('btnAiReview');
+            const cancelBtn = document.getElementById('btnCancelBulkEdit');
+            const commitBtn = document.getElementById('btnCommitBulkEdit');
+
+            if (!isBulkEditMode) {
+                if (statusEl) {
+                    statusEl.innerHTML = '<i class="fa-solid fa-pen-to-square text-slate-400"></i> 一括編集モード';
+                    statusEl.className = 'text-xs font-semibold text-slate-500 flex items-center gap-1.5';
+                }
+                if (startBtn) startBtn.classList.remove('hidden');
+                if (aiReviewBtn) aiReviewBtn.classList.add('hidden');
+                if (cancelBtn) cancelBtn.classList.add('hidden');
+                if (commitBtn) commitBtn.classList.add('hidden');
+                return;
+            }
+
+            const totalPending = bulkEditChangeCount + bulkEditDeletedIds.size;
+            if (statusEl) {
+                statusEl.innerHTML = `<i class="fa-solid fa-pen-to-square text-blue-600"></i> 編集中（未確定 ${totalPending}件 / 削除予定 ${bulkEditDeletedIds.size}件）`;
+                statusEl.className = 'text-xs font-bold text-blue-700 flex items-center gap-1.5';
+            }
+            if (startBtn) startBtn.classList.add('hidden');
+            if (aiReviewBtn) aiReviewBtn.classList.remove('hidden');
+            if (cancelBtn) cancelBtn.classList.remove('hidden');
+            if (commitBtn) commitBtn.classList.remove('hidden');
+        }
+
         function startBulkEdit() {
             if (isBulkEditMode) return;
             isBulkEditMode = true;
