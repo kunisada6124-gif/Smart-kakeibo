@@ -1318,27 +1318,27 @@
                 return;
             }
             signInGoogleDrive();
-        }
-
-        async function saveToStorage() {
-            if (!gdriveAccessToken || !gdriveFileId) {
-                showToast('Googleドライブに未同期のため保存・登録できませんでした', 3500);
-                return false;
-            }
-            try {
-                await uploadToGoogleDrive();
-                hasUnsavedChanges = false;
-                updateFileStatusUI();
-                const errBanner = document.getElementById('gdriveSyncErrorBanner');
-                if (errBanner) errBanner.classList.add('hidden');
-                return true;
-            } catch (err) {
-                console.error('Googleドライブ自動保存エラー:', err);
-                const errBanner = document.getElementById('gdriveSyncErrorBanner');
-                if (errBanner) errBanner.classList.remove('hidden');
-                if (err.status === 401) {
-                    showToast('接続の有効期限が切れました。再ログインしてください', 3500);
-                    showAuthGate(true);
+            // カテゴリ別内訳描画（実質自己負担・総支出・見込み：表示フィルターに影響されず常に全分類を表示）
+            const catMap = {};
+            expenseItems.forEach(e => {
+                const c = normalizeExpenseCategory(e.category);
+                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
+                const claim = getClaimAmount(e);
+                catMap[c].self += Math.max(0, e.amount - claim);
+                catMap[c].gross += e.amount;
+                catMap[c].count += 1;
+            });
+            plannedItems.forEach(e => {
+                const c = normalizeExpenseCategory(e.category);
+                if (!catMap[c]) catMap[c] = { self: 0, gross: 0, planned: 0, count: 0 };
+                catMap[c].planned += e.amount;
+            });
+            const cats = Object.entries(catMap).sort((a, b) => (b[1].self + b[1].planned) - (a[1].self + a[1].planned));
+            const allTotalWithPlanned = total + plannedTotal;
+            const catEl = document.getElementById('categorySummaryList');
+            if (catEl) {
+                if (cats.length === 0) {
+                    catEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-2">この月の支出はありません</p>';
                 } else {
                     showToast('Googleドライブへの保存に失敗したため設定画面を確認してください', 3500);
                 }
@@ -2079,14 +2079,20 @@ ${JSON.stringify(itemsPayload, null, 2)}
 
             try {
                 // 過去の明細から「場所・電話番号 → 店名」のヒントを作成（最大30件）
-                const locationHints = expenses
-                    .filter(e => e.type !== 'income' && (e.location || e.phone))
-                    .slice(0, 30)
-                    .map(e => `・場所:${e.location || '不明'} / 電話:${e.phone || '不明'} → 店名:${e.store} (${e.category})`)
-                    .join('\n');
+                const locationHints = [...new Map(
+                    expenses
+                        .filter(e => e.type !== 'income' && (e.location || e.phone) && e.store)
+                        .map(e => [`${e.location || ''}|${e.phone || ''}|${e.store}`, `・${[e.location && `場所:${e.location}`, e.phone && `TEL:${e.phone}`].filter(Boolean).join(' / ')} → ${e.store}`])
+                ).values()].slice(0, 30).join('\n');
 
-                const prompt = `これらのアプリ明細スクリーンショット（エポスカード、モバイルSuica、三菱UFJ銀行のいずれか、または混在）、またはレシート画像から、すべての明細を抽出してください。
+                const prompt = `これらのアプリ明細スクリーンショット（エポスカード、モバイルSuica、三菱UFJ銀行のいずれか、または混在）、PDF利用明細、またはレシート画像から、すべての明細を抽出してください。
 複数の画像に同じ明細が重複して写っている場合は1件にまとめてください。
+【モバイルSuicaのPDF・明細のルール】
+・「繰」（繰越残高）の行は出力しないでください。
+・「カード」「モバイル」や利用額がプラス（+3,000等）のチャージ・入金行は、二重計上防止のため出力しないでください。
+・電車（入／出）は store を「電車（乗車駅→降車駅）」、category を「交通費」にしてください。
+・バス（バス等）は store を「バス（事業者名）」、category を「交通費」にしてください。
+・物販は store を「物販」、category を「その他」にしてください（利用額のマイナス符号は外して正の整数にする）。
 お店の支店名・市区町村などの場所情報（例：「戸塚店」「横浜市戸塚区」など）がレシートや明細に記載されている場合は location に、店舗の電話番号が記載されている場合は phone に抽出してください（自宅の住所・氏名・口座番号などの個人情報は絶対に出力しないでください）。
 もしレシートの上部が切れる等で店名が読めない場合は、住所（location）・電話番号（phone）および以下の過去履歴ヒントから店名を推測して store に入れ、推測した場合は isStoreGuessed を true にしてください。
 ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHints}\n` : ''}
@@ -2121,6 +2127,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                     systemInstruction: { parts: [{ text: AI_SKILL_RULES }] },
                     contents: [{ role: 'user', parts }],
                     generationConfig: {
+                        maxOutputTokens: 16384,
                         responseMimeType: "application/json",
                         responseSchema: {
                             type: "ARRAY",
@@ -2151,6 +2158,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                     body: JSON.stringify(payload)
                 });
 
+                if (!response || !response.ok) throw new Error(`HTTPエラー: ${response?.status}`);
                 const result = await response.json();
                 const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
                 if (!text) throw new Error('AIから有効な応答がありませんでした');
@@ -2780,15 +2788,25 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                             isPlanned ? '<span class="text-[10px] font-bold bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded">見込み</span>' : '',
                             isExcluded ? '<span class="text-[10px] font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">集計除外</span>' : '',
                             item.isGuessed ? `<span class="text-[10px] font-bold bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded" title="${item.guessReason || '推測'}">推測</span>` : '',
-                            isPendingDelete ? '<span class="text-[10px] font-bold bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded">削除予定</span>' : ''
+                            isPendingDelete ? '<span class="text-[10px] font-bold bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded">削除予定</span>' : ''
                         ].filter(Boolean).join('');
 
-                        const billingButtons = (!isIncome && !isPlanned && !isExcluded) ? `
+                        const billingButtons = (isBulkEditMode && !isIncome && !isPlanned && !isExcluded) ? `
                             <div class="flex items-center gap-1 pt-2 mt-2 border-t border-slate-100">
                                 <button type="button" onclick="updateItemBilling('${item.id}', 'none')" class="flex-1 text-[10px] font-bold py-1 rounded-lg border transition ${item.billing === 'none' ? 'bg-slate-700 text-white border-slate-700' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'}">請求なし</button>
                                 <button type="button" onclick="updateItemBilling('${item.id}', 'half')" class="flex-1 text-[10px] font-bold py-1 rounded-lg border transition ${item.billing === 'half' ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-500 border-slate-200 hover:bg-amber-50'}">半額</button>
                                 <button type="button" onclick="updateItemBilling('${item.id}', 'full')" class="flex-1 text-[10px] font-bold py-1 rounded-lg border transition ${item.billing === 'full' ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-slate-500 border-slate-200 hover:bg-rose-50'}">全額</button>
                             </div>` : '';
+
+                        const actionButtons = isBulkEditMode ? `
+                                        <div class="flex items-center justify-end gap-1 pt-0.5">
+                                            <button type="button" onclick="openEditModal('${item.id}')" class="text-slate-400 hover:text-blue-600 p-1 transition" aria-label="編集">
+                                                <i class="fa-solid fa-pen text-xs"></i>
+                                            </button>
+                                            <button type="button" onclick="deleteExpense('${item.id}')" class="${isPendingDelete ? 'text-rose-600' : 'text-slate-400 hover:text-rose-600'} p-1 transition" aria-label="削除">
+                                                <i class="fa-solid ${isPendingDelete ? 'fa-rotate-left' : 'fa-trash'} text-xs"></i>
+                                            </button>
+                                        </div>` : '';
 
                         return `
                             <article class="bg-white rounded-2xl p-3.5 border ${isPendingDelete ? 'border-rose-300 opacity-60' : 'border-slate-100'} shadow-xs">
@@ -2806,14 +2824,7 @@ ${locationHints ? `\n【過去の場所・電話番号ヒント】\n${locationHi
                                     <div class="text-right shrink-0 space-y-1">
                                         <p class="text-base font-bold ${isIncome ? 'text-emerald-600' : 'text-slate-800'}">${isIncome ? '+' : ''}¥${(item.amount || 0).toLocaleString()}</p>
                                         ${claim > 0 ? `<p class="text-[10px] font-semibold text-rose-500">請求 ¥${claim.toLocaleString()}</p>` : ''}
-                                        <div class="flex items-center justify-end gap-1 pt-0.5">
-                                            <button type="button" onclick="openEditModal('${item.id}')" class="text-slate-400 hover:text-blue-600 p-1 transition" aria-label="編集">
-                                                <i class="fa-solid fa-pen text-xs"></i>
-                                            </button>
-                                            <button type="button" onclick="deleteExpense('${item.id}')" class="${isPendingDelete ? 'text-rose-600' : 'text-slate-400 hover:text-rose-600'} p-1 transition" aria-label="削除">
-                                                <i class="fa-solid ${isPendingDelete ? 'fa-rotate-left' : 'fa-trash'} text-xs"></i>
-                                            </button>
-                                        </div>
+                                        ${actionButtons}
                                     </div>
                                 </div>
                                 ${billingButtons}
