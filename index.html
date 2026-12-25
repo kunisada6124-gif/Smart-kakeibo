@@ -1920,12 +1920,26 @@ ${JSON.stringify(itemsPayload, null, 2)}
                     return;
                 }
 
-                const headers = parseCsvLine(lines[0]).map(h => h.replace(/\s+/g, ''));
+                // 先頭10行からヘッダー行を自動検出（見つからない場合は従来どおり1行目）
+                let headerRowIdx = 0;
+                const scanLimit = Math.min(10, lines.length);
+                for (let r = 0; r < scanLimit; r++) {
+                    const rowNorm = parseCsvLine(lines[r]).map(h => h.replace(/\s+/g, ''));
+                    const hasDate = rowNorm.some(h => ['日付', '利用日', '年月日', '決済日', 'Date'].some(k => h.includes(k)));
+                    const hasStore = rowNorm.some(h => ['ご利用場所', '利用場所', '利用店名', '店名', 'ご利用内容', '内容', '摘要', 'Store'].some(k => h.includes(k)));
+                    const hasAmount = rowNorm.some(h => ['利用金額', '金額', '出金', '支払金額', 'Amount'].some(k => h.includes(k)));
+                    if (hasDate && hasStore && hasAmount) {
+                        headerRowIdx = r;
+                        break;
+                    }
+                }
+
+                const headers = parseCsvLine(lines[headerRowIdx]).map(h => h.replace(/\s+/g, ''));
                 const findCol = (keywords) => headers.findIndex(h => keywords.some(k => h.includes(k)));
 
-                const dateIdx = findCol(['日付', '利用日', '年月日', '決済日', 'Date']);
-                const storeIdx = findCol(['利用店名', '内容', '店名', '摘要', '種別', '利用場所', 'Store']);
-                const amountIdx = findCol(['利用金額', '金額', '出金', '支払金額', 'Amount']);
+                const dateIdx = findCol(['ご利用年月日', '年月日', '利用日', '日付', '決済日', 'Date']);
+                const storeIdx = findCol(['ご利用場所', '利用場所', '利用店名', '店名', 'ご利用内容', '内容', '摘要', 'Store']);
+                const amountIdx = findCol(['ご利用金額', '利用金額', '金額', '出金', '支払金額', 'Amount']);
                 const categoryIdx = findCol(['カテゴリ', '大項目', '費目']);
                 const billingIdx = findCol(['請求種類', '請求区分']);
                 const memoIdx = findCol(['メモ', '備考', 'Memo']);
@@ -1941,11 +1955,11 @@ ${JSON.stringify(itemsPayload, null, 2)}
                 const prevExpenses = expenses.slice();
                 const addedItems = [];
 
-                for (let i = 1; i < lines.length; i++) {
+                for (let i = headerRowIdx + 1; i < lines.length; i++) {
                     const cols = parseCsvLine(lines[i]);
                     const date = normalizeCsvDate(cols[dateIdx]);
                     const store = (cols[storeIdx] || '').trim();
-                    const rawAmount = (cols[amountIdx] || '').replace(/[¥,\\s"]/g, '');
+                    const rawAmount = (cols[amountIdx] || '').replace(/[¥,\s"円]/g, '');
                     const amount = Math.abs(parseInt(rawAmount, 10) || 0);
 
                     if (!date || amount === 0) continue;
